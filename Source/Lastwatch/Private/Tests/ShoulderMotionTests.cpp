@@ -79,6 +79,50 @@ bool FWatchShoulderMotionTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchCarryExchangeTest, "Lastwatch.Gameplay.CarryExchange",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FWatchCarryExchangeTest::RunTest(const FString&)
+{
+    for (int32 Hz : {30,60,144,240})
+    for (int32 Id=0; Id<Watch::Arsenal::Count; ++Id)
+    {
+        FRifleMotion Rig;
+        Rig.Weapon=Id;
+        const float Dt=1.f/Hz;
+        const float Duration=Watch::Arsenal::get(Id).reload;
+        bool bStable=true;
+        for (int32 I=0; I<=Hz; ++I)
+        {
+            const float T=float(I*60/Hz)/60;
+            Rig.Update(Dt,T,FVector(850.*T,0,0),FRotator::ZeroRotator,false,0,0,Duration,true);
+            if (I>Hz/2) bStable &= Rig.Run>.99f && FMath::Abs(Rig.Stride-850.f/540.f)<.01f;
+        }
+        const FString Label=FString::Printf(TEXT("%d Hz model %d "),Hz,Id);
+        TestTrue(Label+TEXT("fixed simulation ticks keep the full sprint"),bStable);
+        if (Watch::Arsenal::melee(Id)) continue;
+
+        for (int32 I=1; I*Dt<Duration*.4f; ++I)
+        {
+            const float T=I*Dt;
+            Rig.Update(Dt,1+T,FVector(850.+320.*T,0,0),FRotator::ZeroRotator,
+                       false,0,Duration-T,Duration,T<.04f,0,0,0,FMath::Min(1.f,T*4));
+            bStable &= Rig.Grip.IsValid() && Rig.Reload>0 &&
+                (T<Watch::Shoulder::seconds(Id)+Dt || Rig.Run==0);
+        }
+        const float HandOff=Rig.Reload;
+        Rig.bStowing=true;
+        Rig.Update(Dt,2,Rig.LastPosition,FRotator::ZeroRotator,false,0,0,Duration);
+        TestTrue(Label+TEXT("interrupted exchange stays in hand while lowering"),
+                 bStable && HandOff>.3f && Rig.Reload==HandOff);
+        Rig.bStowing=false;
+        Rig.Weapon=12;
+        Rig.Update(Dt,2+Dt,Rig.LastPosition,FRotator::ZeroRotator,false,0,0,Duration);
+        TestTrue(Label+TEXT("draw clears the interrupted exchange"),Rig.Reload==0);
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchPeerHandsTest, "Lastwatch.Gameplay.PeerHands",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

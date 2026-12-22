@@ -9,6 +9,31 @@
 #include "../Source/Lastwatch/Private/Tests/ContactScenarios.h"
 #include "../Source/Lastwatch/Private/Tests/ReliefScenarios.h"
 #include <cstdio>
+#include "../Source/Lastwatch/CarryPace.h"
+
+static const char* CarryCadence()
+{
+    for (int hz : {24,30,60,120,144,240})
+    for (bool peer : {false,true})
+    {
+        Watch::CarryPace pace;
+        double previous=0;
+        for (int frame=0; frame<=hz*2; ++frame)
+        {
+            const float clock=peer ? float(frame*30/hz)/30 : float(frame*60/hz)/60;
+            const double x=850.*(peer ? double(frame)/hz : double(clock));
+            pace.sample(x-previous,0,1.f/hz,clock,peer);
+            previous=x;
+            if (clock>0 && std::abs(pace.stride()-850.f/540.f)>.001f)
+                return "Render cadence changed sprint amplitude";
+        }
+        pace.sample(0,-9,1.f/60,2.f+1.f/60,peer);
+        if (pace.x!=0 || std::abs(pace.y+540.)>.02) return "Side step retained forward effort";
+        pace.sample(0,0,.05f,pace.stamp,peer);
+        if (pace.stride()!=0) return "Stalled movement continued to drive the arms";
+    }
+    return nullptr;
+}
 
 int main()
 {
@@ -19,6 +44,7 @@ int main()
     };
     using namespace LastwatchTests;
     const Scenario Suite[] = {
+        {"CarryCadence", CarryCadence},
         {"Cooperation", Cooperation},
         {"Marksmanship", Marksmanship},
         {"Locations", Locations},

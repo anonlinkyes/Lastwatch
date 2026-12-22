@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "ArsenalRig.h"
 #include "FootCycle.h"
+#include "CarryPace.h"
 #include "FirearmMotion.h"
 #include "GunCycle.h"
 #include "Shoulder.h"
@@ -18,11 +19,12 @@ struct FRifleMotion
     int32 Weapon = 0;
     FVector EyeShift = FVector::ZeroVector;
     Watch::FootCycle Feet;
+    Watch::CarryPace Pace;
     Watch::FirearmMotion::History Reports;
     FVector BodyVelocity=FVector::ZeroVector, ShoulderVelocity=FVector::ZeroVector;
     FVector CarryAnchor = FVector::ZeroVector;
     float LastViewYaw = 0, LastViewPitch = 0, DragYaw = 0, DragPitch = 0;
-    bool bCartridge = false, bHadPose = false;
+    bool bCartridge = false, bHadPose = false, bEmpty = false;
     int32 Seen = INDEX_NONE;
     FVector LastPosition = FVector::ZeroVector;
     FTransform Grip, Palm, Pack, Bolt, Loop, Sleeve, Digits;
@@ -94,7 +96,7 @@ struct FRifleMotion
     };
 
     FActionPhase LoadPhase, ToolPhase;
-    bool bReplicated=false;
+    bool bReplicated=false, bStowing=false;
     float SwingDelay=0, SwingLeft=0, Swing=0;
     int32 HitSerial=INDEX_NONE;
     float ContactDelay=0;
@@ -182,7 +184,9 @@ struct FRifleMotion
         Travel.Z=0;
         const float Distance = float(Travel.Size());
         const bool bTravel = Distance < 125;
-        const float Speed = bTravel ? FMath::Min(1.65f, Distance / (540.f*Dt)) : 0.f;
+        if (bTravel) Pace.sample(Travel.X,Travel.Y,Dt,Clock,bReplicated);
+        else Pace={};
+        const float Speed=Pace.stride();
         LastPosition = Position;
         const float Catch = 1.f - FMath::Exp(-13.f*Dt);
         Vertical=JumpSpeed(Clock,Height,Vertical);
@@ -198,7 +202,7 @@ struct FRifleMotion
         // Measure changes of direction independently of view yaw. The
         // difference between two response times decays at steady speed,
         // so a long run doesn't leave the arms permanently pulled back.
-        const FVector Target=(Travel/(850.*Dt)).GetClampedToMaxSize(1.1);
+        const FVector Target=(FVector(Pace.x,Pace.y,0)/850.).GetClampedToMaxSize(1.1);
         if (bTravel)
         {
             BodyVelocity+=(Target-BodyVelocity)*(1.-FMath::Exp(-20.*Dt));
@@ -249,24 +253,27 @@ struct FRifleMotion
         const float Side = Shots%2 == 0 ? .82f : -1.f;
         const float FireCycle = Watch::GunCycle::action(0,ShotAge);
 
-        Reload=LoadPhase.Sample(Dt,Clock,Weapon,Shots,ReloadLeft,Duration,bReplicated);
+        // A swap cancels the timer immediately. Keep the outgoing hand on
+        // its load as the weapon dips, then discard it at the hidden swap.
+        if (!(bStowing && ReloadLeft<=0 && LoadPhase.Model==Weapon && LoadPhase.Serial==Shots))
+            Reload=LoadPhase.Sample(Dt,Clock,Weapon,Shots,ReloadLeft,Duration,bReplicated);
         Swing=ToolPhase.Sample(Dt,Clock,Weapon,Shots,SwingLeft,SwingDelay,bReplicated);
         const auto Curve = [this](float A, float B) { return Ease(A,B,Reload); };
         const float Roll = Curve(.005f,.176f)*(1.f-Curve(.825f,1.f));
         const float Extract = Curve(.22f,.295f);
-        const float Seat = Curve(.566f,.618f)*(1.f-Curve(.618f,.69f));
-        const float Rack = Curve(.65f,.725f)*(1.f-Curve(.733f,.806f));
         const float Dip = FMath::Sin(Aim*UE_PI);
         const float Loose = (1.f-Aim)*(1.f-Roll*.85f);
         const float Bob = FMath::Sin(2*Step+.1f);
         // At contact the arm is near an extremum. The barrel and elbow
         // lag the hips on slightly different arcs, then pass each other.
         const float Sway = FMath::Cos(Step-.19f);
-        const float ArmSwing = FMath::Cos(Step-.68f);
+        const auto Port=Watch::FirearmMotion::carry(Weapon);
+        const float ArmSwing = FMath::Cos(Step-Port.Lag);
         const float Bounce = -.82f*FMath::Cos(2*Step)-.18f*FMath::Sin(4*Step);
         const float Grounded=Ease(0,.115f,Rebound);
         const float March = Grounded*FMath::Min(Stride,1.f)*(1.f-.72f*CarryRun);
-        const auto Port=Watch::FirearmMotion::carry(Weapon);
+        // Clear the sight line before crossing the chest. Retrace this arc on cancellation.
+        const float Tuck=4.f*CarryRun*(1.f-CarryRun)*Port.Drop;
         const float Drive = Grounded*CarryRun*FMath::Min(Stride*.73f,1.f)*Port.Swing;
         const float Rest = (1.f-Aim)*(1.f-Roll);
         const float Load=float(Effort.X)*Loose, Bank=float(Effort.Y)*Loose;
@@ -277,23 +284,27 @@ struct FRifleMotion
         EyeShift=Facing.RotateVector(FVector(0,(.135f+.178f*CarryRun)*Head*FMath::Cos(Step-.075f),
             (.34f+.46f*CarryRun)*Head*Bounce));
         FVector Move(
-            -3.25f*Kick+4.8f*Roll+Port.Forward*CarryRun-.75f*Rack-.75f*Dip+1.8f*Rest+
+            -3.25f*Kick+4.8f*Roll+Port.Forward*CarryRun-1.2f*Tuck-.75f*Dip+1.8f*Rest+
             Drive*(1.34f*ArmSwing+.4f*Bob) - .4f*Land - 2.45f*Load,
             -16.f*Aim - 1.4f*Roll + Port.Side*CarryRun + Loose*(.91f*March*Sway+.135f*FMath::Sin(Clock*1.3f)) -
             2.85f*Bank + Loose*.24f*DragYaw +
-            .23f*Lift*Side + Drive*(3.2f*Sway+.59f*Bounce) + .43f*Seat,
+            .23f*Lift*Side + Drive*(2.52f*Sway+.45f*Bounce) + .65f*Tuck,
             7.2f*Aim + 1.3f*Rest + 1.6f*Roll + Port.Up*CarryRun - 2.65f*Land - 1.4f*InFlight +
             Loose*(.78f*March*Bob+.21f*FMath::Sin(Clock*1.93f)-.66f*Lean) + .38f*Lift - 1.65f*Dip +
-            Drive*(2.88f*Bounce-.67f*Sway) + .54f*Seat - .38f*Rack - .62f*Load);
+            Drive*(2.57f*Bounce-.67f*Sway) - .85f*Tuck - .62f*Load);
         FRotator Rotation(
-            4.05f*Lift + Loose*(DragPitch+.49f*March*Bob) + 8.f*Roll - 2.f*Rack + Port.Pitch*CarryRun +
+            4.05f*Lift + Loose*(DragPitch+.49f*March*Bob) + 8.f*Roll - 3.4f*Tuck + Port.Pitch*CarryRun +
             Drive*(3.45f*Bob+.9f*ArmSwing) - 4.2f*InFlight - 1.67f*Land - 2.f*Dip - 1.9f*Load,
             .75f*Lift*Side + Loose*(DragYaw+.94f*March*Sway-3.f*Lean) - 7.3f*Roll + Port.Yaw*CarryRun -
-            2.2f*Rest + Drive*(5.7f*ArmSwing-1.2f*Bob) - 2.7f*Dip - 2.15f*Bank,
+            2.2f*Rest + Drive*(4.5f*ArmSwing-.85f*Bob) - 2.7f*Dip - 2.15f*Bank,
             -1.85f*Lift*Side - 6.f*Dip + 33.f*Roll + Loose*(1.4f*March*Sway-4.f*Lean) +
-            Port.Roll*CarryRun + Drive*(6.5f*Sway-2.4f*Bounce) + 5.f*InFlight - 1.28f*Seat +
+            Port.Roll*CarryRun + Drive*(5.1f*Sway-1.9f*Bounce) + 5.f*InFlight +
             4.2f*Bank - .48f*Loose*DragYaw);
-        if (Reload>0.f) Watch::ArsenalArt::Mounts::present(Weapon,Reload,Move,Rotation);
+        if (Reload>0.f)
+        {
+            Watch::ArsenalArt::Mounts::present(Weapon,Reload,Move,Rotation);
+            Watch::FirearmMotion::reloadWeight(Weapon,Reload,bEmpty,Move,Rotation);
+        }
         Grip = Around(FVector(19,16,-14),Rotation,Move);
         if (bFirearm && ShotAge<Watch::FirearmMotion::profile(Weapon).Rest)
         {

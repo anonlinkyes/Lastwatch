@@ -82,6 +82,61 @@ bool FWatchFirearmResponseTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchLoadTransferTest,"Lastwatch.Gameplay.Physics.LoadTransfer",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FWatchLoadTransferTest::RunTest(const FString&)
+{
+    namespace Art=Watch::ArsenalArt;
+    for (int Id=1; Id<Watch::Arsenal::Count; ++Id)
+    {
+        if (Watch::Arsenal::melee(Id)) continue;
+        auto Weight=[Id](float Phase,bool bEmpty)
+        {
+            FVector Shift=FVector::ZeroVector;
+            FRotator Turn=FRotator::ZeroRotator;
+            Watch::FirearmMotion::reloadWeight(Id,Phase,bEmpty,Shift,Turn);
+            return FTransform(Turn,Shift);
+        };
+        const FString Label=FString::Printf(TEXT("Model %d "),Id);
+        TestTrue(Label+TEXT("settles before reload completes"),
+            Weight(.98f,false).Equals(FTransform::Identity,.001));
+        if (Watch::GunCycle::retained(Id))
+        {
+            const auto Lock=Weight(.838f,true);
+            TestTrue(Label+TEXT("hinge lifts or cylinder moves laterally at lock"),
+                Id==5 ? Lock.GetLocation().Y>.5 : Lock.GetLocation().Z>.5);
+            continue;
+        }
+        const bool bStop=Id==1 || Id==3 || Id==4;
+        TestTrue(Label+TEXT("no second pull on a locked-open action"),
+            Weight(.742f,true).Equals(FTransform::Identity,.001)==bStop &&
+            Weight(.742f,false).GetLocation().X<-.5);
+        FRifleMotion Rig;
+        Rig.Weapon=Id;
+        Rig.Grip=FTransform::Identity;
+        const auto S=Art::sockets(Id);
+        Rig.Reload=.32f;
+        const auto Light=WatchWeaponChecks::At(Rig,true);
+        const auto Heavy=WatchWeaponChecks::At(Rig,false);
+        TestTrue(Label+TEXT("partly filled box tucks closer on withdrawal"),
+            Light.Pack.TransformPosition(S.packGrip).X-Heavy.Pack.TransformPosition(S.packGrip).X>1.);
+        double Prior=100.;
+        bool bAligned=true;
+        for (int I=514; I<=590; ++I)
+        {
+            Rig.Reload=I*.001f;
+            const auto Pose=WatchWeaponChecks::At(Rig,true);
+            const auto Offset=S.packFrame.UnrotateVector(Pose.Pack.TransformPosition(S.packGrip)-S.packGrip);
+            bAligned &= Pose.Pack.GetRotation().Equals(FQuat::Identity,.001) &&
+                FMath::Abs(Offset.Y)+FMath::Abs(Offset.Z)<.001 && -Offset.X<=Prior+.001;
+            Prior=-Offset.X;
+        }
+        TestTrue(Label+TEXT("straight insertion through catch at .590"),bAligned && FMath::Abs(Prior)<.001);
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchBurstCarryTest,"Lastwatch.Gameplay.Physics.BurstCarry",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

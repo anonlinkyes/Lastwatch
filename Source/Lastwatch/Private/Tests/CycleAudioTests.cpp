@@ -86,6 +86,36 @@ namespace WatchCycleSound
     }
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchReloadInterruption,"Lastwatch.Gameplay.Audio.ReloadInterruption",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FWatchReloadInterruption::RunTest(const FString&)
+{
+    // Exercise the same voice selection without requiring an audio device.
+    struct FTestVoice
+    {
+        bool bValid=true, bPlaying=true;
+        float Seconds=0.f, Target=1.f;
+        FTestVoice* Get() { return bValid ? this : nullptr; }
+        bool IsPlaying() const { return bPlaying; }
+        void FadeOut(float Time,float Gain) { Seconds=Time; Target=Gain; }
+    };
+    FTestVoice ChannelsUnderTest[5];
+    auto* Stages=ChannelsUnderTest+1;
+    WatchRifleAudio::FadeReload(Stages);
+    for(int32 I=0; I<3; ++I)
+        TestTrue(TEXT("Overlapping mechanisms fade promptly to silence"),
+            Stages[I].Seconds>0.f && Stages[I].Seconds<=.01f && Stages[I].Target==0.f);
+    TestTrue(TEXT("Shot and hit channels remain audible"),
+        ChannelsUnderTest[0].Target==1.f && ChannelsUnderTest[4].Target==1.f);
+    Stages[0]=FTestVoice{};
+    Stages[0].bValid=false;
+    Stages[1]=FTestVoice{};
+    Stages[1].bPlaying=false;
+    WatchRifleAudio::FadeReload(Stages);
+    TestTrue(TEXT("Missing and idle components are skipped"),Stages[0].Seconds==0.f && Stages[1].Seconds==0.f);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchReceiverSound,"Lastwatch.Gameplay.Audio.Receiver",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FWatchReceiverSound::RunTest(const FString&)

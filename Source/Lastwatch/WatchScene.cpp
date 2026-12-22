@@ -1062,6 +1062,8 @@ void AWatchScene::LocalFeedback(const Watch::Match& Match, int32 Slot, const FVe
     const auto& Player = Match.players[Slot];
     if (!Player.active || !ShotLight)
     {
+        if (ReloadPhase>=0.f) Audio.CancelReload();
+        ReloadPhase=-1.f;
         SeenShots = INDEX_NONE;
         return;
     }
@@ -1074,6 +1076,7 @@ void AWatchScene::LocalFeedback(const Watch::Match& Match, int32 Slot, const FVe
         HeardShots.Reset();
         ShotAge=1.f;
         bFreshJet=false;
+        if (ReloadPhase>=0.f) Audio.CancelReload();
         ReloadPhase=-1.f;
         LastHit=ShotSpan=0;
         for(auto& Effect:Prayers) Effect=FMiracle{};
@@ -1150,6 +1153,7 @@ void AWatchScene::LocalFeedback(const Watch::Match& Match, int32 Slot, const FVe
         if (Player.reload > 0.f)
         {
             const float Fraction = FMath::Clamp(1.f - Player.reload/Player.reloadSeconds(),0.f,1.f);
+            if (Fraction<ReloadPhase) Audio.CancelReload();
             const float Previous = ReloadPhase < 0.f || Fraction < ReloadPhase ? 0.f : ReloadPhase;
             if(!Previous) bReloadFromEmpty=Player.ammo==0;
             Audio.ReloadProgress(Previous,Fraction,Player.caliber,Player.weapon,Player.barrel,
@@ -1158,9 +1162,10 @@ void AWatchScene::LocalFeedback(const Watch::Match& Match, int32 Slot, const FVe
         }
         else if (ReloadPhase >= 0.f)
         {
-            if (Player.hp > 0 && !Player.melee() && Player.ammo == Player.capacity())
+            if (Player.hp > 0 && Player.switching<=0 && !Player.melee() && Player.ammo == Player.capacity())
                 Audio.ReloadProgress(ReloadPhase,1.f,Player.caliber,Player.weapon,Player.barrel,
                     Player.reloadSeconds(),bReloadFromEmpty);
+            else Audio.CancelReload();
             ReloadPhase = -1.f;
         }
     }
