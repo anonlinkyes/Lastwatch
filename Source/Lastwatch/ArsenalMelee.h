@@ -374,7 +374,7 @@ inline void tool(Brush* Parts,const FSockets& S,int Id)
 {
     Pen G{Parts[Fixed]}, Accent{Parts[Bolt]};
     const FFinish F=finish(Id);
-    const FTransform Frame(S.primaryFrame,S.grip);
+    const FTransform Frame(S.primaryFrame,S.support);
     if (Id!=13) haft(G,Id,F);
     switch (Id)
     {
@@ -386,9 +386,9 @@ inline void tool(Brush* Parts,const FSockets& S,int Id)
     if(!S.held) return;
     place(Parts[Fixed],0,Frame);
     place(Parts[Bolt],0,Frame);
-    // On the reversible axe this independent group is the rear glove.
+    // On the reversible axe this independent group is the right glove.
     // The solid head and its fastenings all turn together on the haft.
-    mitten(Parts[Id==12 ? Bolt : Fixed],Frame,1.f);
+    mitten(Parts[Id==12 ? Bolt : Fixed],FTransform(S.primaryFrame,S.grip),1.f);
     sleeve(Parts[Loop]);
 }
 }

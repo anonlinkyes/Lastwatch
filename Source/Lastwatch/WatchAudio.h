@@ -14,6 +14,10 @@ namespace Watch { struct Match; namespace Foley { struct Frame; } }
 struct FWatchAudio
 {
     enum ECue { RifleA, RifleB, Impact, Critical, Reload, CueCount };
+    enum class ETouch : uint8 { Tab, Open, Fold, Grip, Turn, Return, Count };
+    void Touch(ETouch Gesture);
+    static const TArray<int16>& TouchPCM(ETouch Gesture);
+    static bool HasRecordings();
     void Initialize(AActor* Owner);
     void Play(ECue Cue);
     void Shot(int32 Caliber, int32 Barrel);
@@ -43,8 +47,9 @@ private:
     static constexpr int32 LocalVoices = 12;
     static constexpr int32 RemoteVoices = 12;
     static constexpr int32 ActionStart = LocalVoices + RemoteVoices;
-    TWeakObjectPtr<UAudioComponent> Voices[ActionStart + 8];
-    float Levels[ActionStart + 8]{};
+    static constexpr int32 TouchStart = ActionStart + 8;
+    TWeakObjectPtr<UAudioComponent> Voices[TouchStart + 2];
+    float Levels[TouchStart + 2]{};
     float LastVolume = -1.f;
     TWeakObjectPtr<UAudioComponent> FieldVoice;
     TSharedPtr<FWatchFieldStream,ESPMode::ThreadSafe> Field;

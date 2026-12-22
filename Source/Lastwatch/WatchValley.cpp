@@ -130,6 +130,7 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
     for(int32& Stage:WorkStage) Stage=-1;
     Hearth.Reset();
     Trades.Reset();
+    Market.Reset();
     Gorge.Reset();
     MailSites.Reset();
     GatePennies.Reset();
@@ -154,6 +155,18 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
     if(Seed) Watch::CreelArt::station(World,Seed);
     if(Seed && !bRelief) Watch::JoChime::service(World);
     RegionRoot=Build(GetRootComponent(),World);
+    if(Watch::Wild::westStreet(Seed))
+    {
+        Mount(RegionRoot,WestBell,FVector(-2200,0,0));
+        for(int32 Id=0;Id<Watch::TownMotion::MarketCount;++Id)
+        {
+            Watch::Brush Assembly;
+            Watch::TownMotion::market(Assembly,Id);
+            auto* Part=Build(RegionRoot,Assembly,FVector::ZeroVector,0.f,false);
+            Part->SetRelativeTransform(Watch::TownMotion::marketPose(Id,0.f));
+            Market.Add(Part);
+        }
+    }
     if(Seed && !bRelief)
     {
         using namespace Watch::JoChime;
@@ -284,6 +297,17 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
 
 void AWatchScene::UpdateValley(const Watch::Match& State)
 {
+    // These moving decorations cast no shadows. Skip hierarchy updates only
+    // when the whole sweep is behind the eye. Absolute time brings every
+    // pivot back in phase before any part can enter the view.
+    const FVector Forward=ViewAngles.Vector();
+    for(int32 Id=0;Id<Market.Num();++Id)
+    {
+        auto* Part=Market[Id].Get();
+        const double Margin=Id<Watch::TownMotion::Signs ? 140.+1200.*FMath::Abs(Forward.Y):185.;
+        if(!bTitle && ((Part->GetComponentLocation()-Viewpoint)|Forward)<-Margin) continue;
+        Part->SetRelativeTransform(Watch::TownMotion::marketPose(Id,bTitle ? TitleSeconds : State.clock));
+    }
     for(int32 I=0;I<Trades.Num();++I)
         Trades[I]->SetRelativeTransform(Watch::TownMotion::pose(I,bTitle ? TitleSeconds : State.clock));
     if(!RegionSeed) return;

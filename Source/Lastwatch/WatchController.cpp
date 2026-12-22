@@ -64,6 +64,7 @@ void AWatchController::ServerLower_Implementation(uint8 LastTrigger)
 void AWatchController::FlushPressedKeys()
 {
     Super::FlushPressedKeys();
+    InspectWeapon=INDEX_NONE;
     bFiring=bSight=false;
     bSuppressFire=true;
     // Do not deliver a trigger that was queued just before focus moved.
@@ -93,6 +94,8 @@ bool AWatchController::InputKey(const FInputKeyEventArgs& Params)
 bool AWatchController::UpdateParty(UWatchParty& Party)
 {
     Party.Update(*this);
+    const auto Before=Party.Page;
+    bool bRow=false;
     const bool bMenu = Party.InMenu();
     if (WasInputKeyJustPressed(EKeys::Escape)) Party.Click(*this,EWatchButton::Back);
     else if (!FieldInput(Party) && bMenu && !Party.Capturing())
@@ -110,11 +113,17 @@ bool AWatchController::UpdateParty(UWatchParty& Party)
             if (I == Hit || WasInputKeyJustPressed(Hotkey))
             {
                 Party.Click(*this,Row.Action,Row.Binding);
+                bRow=true;
                 break;
             }
         }
     }
     const bool bOpen = Party.InMenu();
+    if(Scene && (Party.Page!=Before || bRow))
+    {
+        using E=FWatchAudio::ETouch;
+        Scene->Touch(Party.Page==Before ? E::Tab:!bOpen || WasInputKeyJustPressed(EKeys::Escape) ? E::Fold:E::Open);
+    }
     if (bOpen != bool(bShowMouseCursor))
     {
         bShowMouseCursor = bOpen;
@@ -178,7 +187,19 @@ void AWatchController::ReadControls(float DeltaTime)
     Key(Bindings[EWatchKey::Bond], Watch::Action::Bond);
     Key(Bindings[EWatchKey::Guard], Watch::Action::Guard);
     Key(Bindings[EWatchKey::Scout], Watch::Action::Scout);
-    Key(Bindings[EWatchKey::Swap],Watch::Action::Swap);
+    // Either wheel direction reaches the other slot. A single frame of
+    // wheel pulses and the key combined still produces only one request.
+    const bool SwapNow=WasInputKeyJustPressed(Bindings[EWatchKey::Swap]) ||
+        WasInputKeyJustPressed(EKeys::MouseScrollUp) || WasInputKeyJustPressed(EKeys::MouseScrollDown);
+    if(SwapNow) ServerAction(uint8(Watch::Action::Swap));
+    if(SwapNow || bHeld || bTap || bSight || WasInputKeyJustPressed(Bindings[EWatchKey::Reload]) ||
+        WasInputKeyJustPressed(Bindings[EWatchKey::Cast]) || IsInputKeyDown(Bindings[EWatchKey::Sprint]))
+        InspectWeapon=INDEX_NONE;
+    else if(WasInputKeyJustPressed(Bindings[EWatchKey::Inspect]))
+    {
+        InspectWeapon=InspectWeapon==INDEX_NONE ? ViewMatch()->players[Slot].weapon : INDEX_NONE;
+        InspectTime=0.f;
+    }
     if(WasInputKeyJustPressed(Bindings[EWatchKey::Cast])) ServerCast(LookYaw,LookPitch);
     Key(Bindings[EWatchKey::NextSpell],Watch::Action::NextSpell);
 }
@@ -226,6 +247,24 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
     const float Dip=FMath::Max(SwapWeight+.48f*ArtWeight,FRifleMotion::Ease(0.f,1.f,RodLower));
     if(Dip>0)
         Rifle.Grip*=FRifleMotion::Around(FVector(21,16,-14),FRotator(-50*Dip,14*Dip,-12*Dip),FVector(0,8*Dip,-29*Dip));
+    if(InspectWeapon!=INDEX_NONE)
+    {
+        if(!bLive || Local.weapon!=InspectWeapon || !bReady || !Local.armed() || Local.sprinting ||
+            Local.cooldown>0 || Local.switching>0 || Local.castLock>0 || Local.creel.active() || bShowMouseCursor ||
+            bWaitingForWorld || bSight || bFiring || Local.z>0)
+            InspectWeapon=INDEX_NONE;
+        else
+        {
+            using E=FWatchAudio::ETouch;
+            const float Earlier=InspectTime;
+            InspectTime+=DeltaTime;
+            if(Earlier==0.f) Scene->Touch(E::Grip);
+            else if(Earlier<.83f && InspectTime>=.83f) Scene->Touch(E::Turn);
+            else if(Earlier<2.01f && InspectTime>=2.01f) Scene->Touch(E::Return);
+            Rifle.Grip*=FRifleMotion::Inspect(InspectWeapon,InspectTime);
+            if(InspectTime>=FRifleMotion::InspectDuration) InspectWeapon=INDEX_NONE;
+        }
+    }
     if(!Local.melee())
     {
         const FVector Barrel=Watch::ArsenalArt::sockets(Local.weapon,Local.barrel).muzzle;

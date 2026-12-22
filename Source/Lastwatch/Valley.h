@@ -10,12 +10,25 @@ namespace Watch::Wild
 {
 struct Point { float x = 0, y = 0; };
 inline constexpr Point Well{-2.6f, 5.4f};
+inline constexpr bool westStreet(unsigned seed) { return seed && (seed&3u)==0; }
+inline constexpr float WestEnd=-20.f;
+inline constexpr float westLimit(unsigned seed) { return westStreet(seed) ? WestEnd : -6.f; }
+
+// Every seeded approach starts beyond 34.1 m. The three tracks cross a
+// fissure outside the piers. Position alone drives the climb, so a late
+// join sees the same exposed head and torso as the authority.
+inline float burial(float x,int kind)
+{
+    const float t=std::clamp((x-32.1f)*.5f,0.f,1.f);
+    return (kind==2 ? 3.65f:2.65f)*t*t*(3.f-2.f*t);
+}
 // The old line stays put as the camp, salvage and relics move around it.
 // In story order: memorial chair, dispatch desk, luggage, station radio.
 inline constexpr Point Stories[] = {{-3.5f,-5.8f}, {6.85f,-2.8f}, {27.55f,-7.6f}, {6.85f,2.8f}};
 struct Layout
 {
     Point relics[3], camp, decor[8], works[3];
+    float west=-6.f;
 };
 
 namespace Detail
@@ -74,6 +87,7 @@ inline Layout layout(unsigned seed)
 {
     Detail::Draws r{seed ^ 0xba751e59u};
     Layout result;
+    result.west=westLimit(seed);
     // One find near home, two along different field margins beyond the gates.
     // Each reservation has a walkable approach independent of the other draws.
     result.relics[0] = {5.25f + r.shift(17), r.sign() * (7.875f + r.shift(7))};
@@ -103,10 +117,10 @@ inline Layout layout(unsigned seed)
 
 inline void pushOut(const Layout& map, float& x, float& y, float radius = .32f)
 {
-    x = std::clamp(x, -6.f, 31.f);
+    x = std::clamp(x, map.west, 31.f);
     y = std::clamp(y, -11.f, 11.f);
     Detail::obstacles(map, [&](Point p, float size) { Detail::separate(x, y, p, size + radius); });
-    x = std::clamp(x, -6.f, 31.f);
+    x = std::clamp(x, map.west, 31.f);
     y = std::clamp(y, -11.f, 11.f);
 }
 
@@ -143,7 +157,7 @@ inline void constrain(float& x,float& y,float prevX,float prevY,const Layout* ma
         Detail::separate(x,y,{0,0},1.32f);
         Detail::separate(x,y,{3,-4},.66f);
     }
-    x=std::clamp(x,map?-6.f:0.f,40.f);
+    x=std::clamp(x,map?map->west:0.f,40.f);
     y=std::clamp(y,map?-11.f:-6.f,map?11.f:6.f);
     const int lane=Detail::laneAt(y);
     const float road=Detail::road(lane);
@@ -231,7 +245,7 @@ namespace Detail
         if (map) obstacles(*map, [&](Point p, float size) { separate(x, y, p, size + .32f); });
         separate(x, y, {0, 0}, 1.32f);
         separate(x, y, {3, -4}, .66f);
-        x = std::clamp(x, -6.f, 40.f);
+        x = std::clamp(x, map?map->west:-6.f, 40.f);
         y = std::clamp(y, -11.f, 11.f);
     }
 }

@@ -39,6 +39,11 @@ namespace
         return FParse::Param(FCommandLine::Get(),TEXT("WatchCatch")) &&
             FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen")) && FApp::IsUnattended();
     }
+    bool WorkshopStudy()
+    {
+        return FParse::Param(FCommandLine::Get(),TEXT("WatchWorkshop")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen")) && FApp::IsUnattended();
+    }
 }
 
 void AWatchController::MotionStudy()
@@ -59,6 +64,48 @@ void AWatchController::MotionStudy()
         InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Key,Down ? IE_Pressed : IE_Released,
             Down ? 1.f : 0.f,false,FPlatformTime::Cycles64()));
     };
+    if(WorkshopStudy() && GetNetMode()==NM_Standalone)
+    {
+        const int32 F=StudyFrame;
+        const auto Tap=[&](FKey Key,int32 At)
+        {
+            if(F==At || F==At+1) Push(Key,F==At);
+        };
+        Tap(EKeys::I,8);
+        Tap(EKeys::MouseScrollUp,64);
+        Tap(EKeys::I,110);
+        Tap(EKeys::LeftMouseButton,188);
+        Tap(EKeys::MouseScrollDown,250);
+        if(F==5) Scene->ScatterChips(FVector(370,0,72),FVector(0,1,0),4);
+        if(F==296 || F==329) Push(EKeys::D,F==296);
+        if(F==334) LookYaw=180;
+        if(F==402) LookPitch=13;
+        if(F==455) LookPitch=0;
+        if(F==338 || F==523 || F==551 || F==895)
+        {
+            const bool Down=F==338 || F==551;
+            Push(EKeys::W,Down);
+            Push(EKeys::LeftShift,Down);
+        }
+        if(F==538) LookYaw=0;
+        // Arc around the back of the beacon, then take the centre lane
+        // past the station instead of running into the radio at y=2.8.
+        if(F>=551 && F<895)
+        {
+            const auto& Hero=ViewMatch()->players[0];
+            LookYaw=Hero.x<1.8f ? FMath::Clamp((3.1f-Hero.y)*40.f,-50.f,50.f) :
+                FMath::Clamp(-Hero.y*48.f,-57.f,57.f);
+        }
+        Tap(EKeys::N,913);
+        if(F>913 && ViewMatch()->enemies[0].alive)
+        {
+            const auto& Enemy=ViewMatch()->enemies[0];
+            const auto& Hero=ViewMatch()->players[0];
+            LookYaw=float(FVector(Enemy.x-Hero.x,Enemy.y-Hero.y,0).Rotation().Yaw);
+            LookPitch=-10.f;
+        }
+        return;
+    }
     if(Handling() && GetNetMode()==NM_Standalone)
     {
         const int32 Index=(StudyFrame-1)/TakeFrames;
@@ -152,6 +199,53 @@ void AWatchController::SampleMotion(const Watch::Player& Local)
     auto* Body = Cast<AWatchPawn>(GetPawn());
     if (!Body || !Body->Gun) return;
     const FTransform Grip = Body->Gun->GetRelativeTransform();
+    if(WorkshopStudy() && GetNetMode()==NM_Standalone)
+    {
+        if(Grip.ContainsNaN() || Rifle.Sleeve.ContainsNaN() || Rifle.Loop.ContainsNaN())
+            WorkshopChecks|=1u<<20;
+        if(F>6 && F<176 && Scene->Chips.Num() && Scene->Chips[0]->IsSimulatingPhysics())
+        {
+            const double Height=Scene->Chips[0]->GetComponentLocation().Z;
+            ChipPeak=FMath::Max(ChipPeak,Height);
+            if(Height<-.5) WorkshopChecks|=1u<<21;
+            if(F==172 && ChipPeak>80 && Height>0 && Height<6) WorkshopChecks|=1;
+        }
+        if(F==45 && InspectWeapon==0) WorkshopChecks|=2;
+        if(F==102 && Local.weapon==12 && InspectWeapon<0) WorkshopChecks|=4;
+        if(F==164 && InspectWeapon==12) WorkshopChecks|=8;
+        if(F==192 && InspectWeapon<0 && Local.shots>0) WorkshopChecks|=16;
+        if(F==290 && Local.weapon==0 && !Local.switching) WorkshopChecks|=32;
+        if(F==524 && Local.x<=-19.9f) WorkshopChecks|=64;
+        if(F==903 && Local.x>23.f) WorkshopChecks|=128;
+        bool Save=F==45 || F==102 || F==150 || F==176 || F==195 || F==210 ||
+            F==359 || F==407 || F==437 || F==453 || F==528 || F==546 || F==903;
+        if(F>=913 && Scene->Living.Num() && Scene->Living[0].Kind>=0)
+        {
+            const double Z=Scene->Living[0].Frame.GetLocation().Z;
+            if(Z<-200.) WorkshopChecks|=256;
+            if(Z>-160. && Z<-2.)
+            {
+                ++EntryFrames;
+                Save|=EntryFrames==2 || EntryFrames==12 || EntryFrames==45 || EntryFrames==68;
+            }
+            if(Z>=-.01 && EntryFrames>4) WorkshopChecks|=512;
+        }
+        if(Save)
+        {
+            const auto Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("Screenshots/Workshop"));
+            IFileManager::Get().MakeDirectory(*Dir,true);
+            FScreenshotRequest::RequestScreenshot(Dir/FString::Printf(TEXT("Visit%04d.png"),F),false,false);
+            UE_LOG(LogTemp,Display,TEXT("LASTWATCH VISIT frame=%d x=%.2f y=%.2f weapon=%d inspect=%d checks=%u"),
+                F,Local.x,Local.y,Local.weapon,InspectWeapon,WorkshopChecks);
+        }
+        if((F>980 && (WorkshopChecks&512)) || F>=1600)
+        {
+            UE_LOG(LogTemp,Display,TEXT("LASTWATCH WORKSHOP %s checks=%u rise=%d chipPeakCm=%.1f"),
+                WorkshopChecks==1023 ? TEXT("PASS"):TEXT("FAIL"),WorkshopChecks,EntryFrames,ChipPeak);
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     if(Handling() && GetNetMode()==NM_Standalone)
     {
         const int32 Index=(F-1)/TakeFrames;

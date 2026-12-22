@@ -329,7 +329,7 @@ namespace Packet
                 if (seed)
                 {
                     float longitudinal=p.x-64.f;
-                    fixed(longitudinal,256,-70.f,Road::End-64.f);
+                    fixed(longitudinal,256,Wild::westLimit(seed)-64.f,Road::End-64.f);
                     p.x=longitudinal+64.f;
                     if (p.outside() && (m.wayline || m.mail<MailRun::First ||
                         (m.phase!=Phase::Day && !(m.phase==Phase::Won && m.epilogue))))
@@ -440,7 +440,7 @@ namespace Packet
                 const auto facing = bits(unsigned(std::round((e.yaw + 180.f)*127.f/360.f)) | (e.crippled ? 128u : 0u));
                 e.crippled = (facing & 128u) != 0;
                 e.yaw = float(facing & 127u)*360.f/127.f-180.f;
-                fixed(e.x, 256, seed ? -6.f : 0.f, 40);
+                fixed(e.x, 256, seed ? Wild::westLimit(seed) : 0.f, 40);
                 fixed(e.y, 256, seed ? -11.f : -6.f, seed ? 11.f : 6.f);
                 fixed(e.hp, 8, 0, 2048);
                 timer(e.chill, 3.5f);

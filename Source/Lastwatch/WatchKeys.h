@@ -8,7 +8,7 @@ enum class EWatchKey : uint8
     Forward, Backward, Left, Right, Sprint, Jump, Crouch,
     Shoot, Aim, Reload, Normal, Fire, Ice, Thunder,
     Use, Ready, Power, Speed, Bond, Guard, Scout, Restart,
-    Slate, Bench, Swap, Cast, NextSpell, Guide, Arts,
+    Slate, Bench, Swap, Cast, NextSpell, Guide, Arts, Inspect,
     Count
 };
 

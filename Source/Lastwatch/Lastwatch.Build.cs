@@ -13,6 +13,7 @@ public class Lastwatch : ModuleRules
         // platform file API. Never stage an entire user music directory.
         foreach (var cue in new[] { "Journey", "Village", "Relic", "Combat" })
             RuntimeDependencies.Add("$(ProjectDir)/Content/Music/" + cue + ".wav", StagedFileType.UFS);
+        RuntimeDependencies.Add("$(ProjectDir)/Content/Sounds/MercyField.wav", StagedFileType.UFS);
         PrivateDependencyModuleNames.AddRange(new[] { "ProceduralMeshComponent", "ApplicationCore", "OnlineSubsystem", "CoreOnline", "SlateCore", "RHI", "RenderCore" });
         if (target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] { "MeshDescription", "StaticMeshDescription", "AssetRegistry" });

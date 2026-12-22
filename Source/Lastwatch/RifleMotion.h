@@ -51,6 +51,30 @@ struct FRifleMotion
         return FTransform(R,Pivot-R.RotateVector(Pivot)+Shift);
     }
 
+    static constexpr float InspectDuration=2.36f;
+    static FTransform Inspect(int32 Model,float Time)
+    {
+        // Turn the actual equipped assembly around the grip. The wrist
+        // leads the lift, pauses on the maker's marks, then rolls the edge
+        // or the action into the light. Camera and aim stay untouched.
+        const float Lift=Ease(0,.42f,Time)*(1-Ease(1.89f,InspectDuration,Time));
+        const float Tilt=Ease(.12f,.59f,Time)*(1-Ease(1.72f,2.19f,Time));
+        const float Roll=Ease(.84f,1.29f,Time)*(1-Ease(1.58f,2.08f,Time));
+        const float Catch=Ease(.31f,.46f,Time)*(1-Ease(.46f,.72f,Time));
+        const float Dip=Ease(.83f,1.06f,Time)*(1-Ease(1.06f,1.32f,Time));
+        if(Watch::Arsenal::melee(Model))
+        {
+            const bool Pike=Model==14;
+            return Around(FVector(34,23,-21),FRotator(-12*Lift-9*Roll+3*Catch,
+                -(Pike?30:44)*Tilt+12*Roll,46*Lift-78*Roll),
+                FVector(6*Lift+2*Dip,-14*Lift+4*Roll,4*Lift-2*Dip));
+        }
+        const bool Pistol=Model>=3 && Model<=5;
+        return Around(FVector(Pistol?40:35,16,-11),FRotator(12*Lift-8*Roll+3*Catch,
+            -(Pistol?50:39)*Tilt+13*Roll,-22*Lift+53*Roll-5*Catch),
+            FVector((Pistol?-6:-2)*Lift+2*Dip,-10*Lift-4*Roll,8*Lift-2*Dip));
+    }
+
     // Reload and melee timers arrive as quantized seconds remaining. Keep a
     // presentation clock in fractions of the current action, so a handling
     // upgrade changing duration does not move the hand back along the rail.
@@ -352,7 +376,9 @@ struct FRifleMotion
         const float Release = Curve(.005f,.079f)*(1-Curve(.09f,.152f));
         const float Unfold = Curve(.674f,.786f)*(1-Curve(.87f,.984f));
         const float Open=Release+Unfold;
-        Fret = 39.f*Open - 61.f*Clear - 20.45f*Contact - 11.f*Relax;
+        // The unloaded hand stays cupped. Roll the index side inward on
+        // recovery rather than straightening the entire hand into a fork.
+        Fret = (39.f-22.f*Curve(.79f,.86f))*Open - 61.f*Clear - 20.45f*Contact - 15.f*Relax;
         GripClose = Contact;
         // A proximal bend follows the hand. The distal bend follows that
         // bend, so both rows touch the cassette's underside as it seats.
