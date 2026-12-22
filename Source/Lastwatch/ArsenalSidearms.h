@@ -246,21 +246,24 @@ inline void stickMag(Pen& G,const FFinish& F,bool Iced)
 
 inline void fireDrum(Pen& G,const FFinish& F)
 {
-    G.block(403,0,-69,55,31,52,Ink);
+    // Lengthen the neck so the drum rim clears the knuckle when the
+    // index finger rolls out of the trigger guard.
+    constexpr float Center=-147.f;
+    G.block(403,0,-79.5f,55,31,73,Ink);
     G.axle(403,0,-43,43,14,Band);
-    G.disk(403,0,-126,68,123,F.shade);
+    G.disk(403,0,Center,68,123,F.shade);
     for (float S : {-1.f,1.f})
     {
-        G.disk(403,34*S,-126,7,128,Steel);
-        G.disk(403,39*S,-126,8,111,F.enamel);
-        G.disk(403,44*S,-126,5,88,Ink);
+        G.disk(403,34*S,Center,7,128,Steel);
+        G.disk(403,39*S,Center,8,111,F.enamel);
+        G.disk(403,44*S,Center,5,88,Ink);
     }
-    G.disk(403,-48,-126,9,47,Band);
-    G.disk(403,-54,-126,7,26,Tarnish);
+    G.disk(403,-48,Center,9,47,Band);
+    G.disk(403,-54,Center,7,26,Tarnish);
     for (int I=0; I<8; ++I)
     {
         const float A=.7853982f*I;
-        G.block(403+34*std::cos(A),-47,-126+34*std::sin(A),14,5,7,
+        G.block(403+34*std::cos(A),-47,Center+34*std::sin(A),14,5,7,
                 I%2 ? F.trim : F.light,0,45.f*I,0,I%2==0);
     }
 }
@@ -409,8 +412,8 @@ inline void compact(Brush* Parts,const FSockets& S,int Id,int Barrel,int Optic)
         G.block(267,25*Side,-16,29,15,38,F.enamel);
     }
     G.block(151,0,-53,23,58,89,Ink,0,-8);
-    G.block(401,0,-41,78,52,38,Steel);
-    G.block(403,0,-56,81,56,11,Ink);
+    G.block(412.5f,0,-41,60,52,38,Steel);
+    G.block(413.5f,0,-56,61,56,11,Ink);
     G.block(404,-27,-38,61,6,12,F.enamel);
     if (Id==11) fireDrum(Mag,F);
     else stickMag(Mag,F,Id==10);

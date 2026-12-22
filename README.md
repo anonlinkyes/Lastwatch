@@ -4,24 +4,26 @@ A first-person, cooperative Unreal Engine 5 village-defense prototype for Window
 
 ## Play on Windows
 
-**[Download Field Trials 0.4.28 for Windows x64 · 1.15 GB](https://github.com/anonlinkyes/Lastwatch/releases/download/field-trials-0.4.28/Lastwatch-04-FieldTrials.zip)** · [Release notes and checksum](https://github.com/anonlinkyes/Lastwatch/releases/tag/field-trials-0.4.28)
+**[Download Foundry 0.4.31 for Windows x64 · 1.15 GB](https://github.com/anonlinkyes/Lastwatch/releases/download/foundry-0.4.31/Lastwatch-0431-Foundry.zip)** · [Release notes and checksum](https://github.com/anonlinkyes/Lastwatch/releases/tag/foundry-0.4.31)
 
-1. Right-click `Lastwatch-04-FieldTrials.zip` and choose **Extract All**. Keep the extracted folders together.
+This public prerelease includes the Mercy Repeater, the smaller HUD and the new rain fronts. The expanded market, character rigs and revised reloads are in [source version 0.4.32](Docs/Foundry32.md).
+
+1. Right-click `Lastwatch-0431-Foundry.zip` and choose **Extract All**. Keep the extracted folders together.
 2. Open **Windows** and double-click **Lastwatch.exe** beside Engine and Lastwatch. No Unreal Editor or GitHub account is required.
 3. Choose **New Game → Begin story** for the solo tutorial or **Town start** to begin armed. Press **Tab** for the field guide.
 
-Use Windows 10 or 11 x64, DirectX 12, a keyboard and mouse, and 4 GB free for extraction. This is an unsigned development build. The [Windows guide](Docs/FieldTrials04.txt) covers the included Visual C++ runtime, solo checkpoints and troubleshooting.
+Use Windows 10 or 11 x64, DirectX 12, a keyboard and mouse, and 4 GB free for extraction. This is an unsigned development build. The [Windows guide](Docs/Foundry31.txt) covers controls, offline play and the included Visual C++ runtime.
 
-For [Steam co-op](Docs/OnlinePlay.md), everyone needs the same 0.4.28 ZIP. Remote play between PCs is still unverified. GitHub’s **Code → Download ZIP** and the automatic **Source code** archives contain the project for developers.
+For [Steam co-op](Docs/OnlinePlay.md), everyone needs the same build. Remote play between PCs is still unverified. GitHub’s **Code → Download ZIP** and the automatic **Source code** archives contain the project for developers.
 
 ## Start from a checkout
 
-**Source version 0.4.29** · [First watch](Docs/FirstWatch.md) · [Spellbook](Docs/Spellbook.md) · [Co-op](Docs/OnlinePlay.md) · [Roadmap](Docs/LastwatchRoadmap.md)
+**[Source version 0.4.32](Docs/Foundry32.md)** · [First watch](Docs/FirstWatch.md) · [Spellbook](Docs/Spellbook.md) · [Co-op](Docs/OnlinePlay.md) · [Roadmap](Docs/LastwatchRoadmap.md)
 
 Clone into a writable folder on Windows. The repository contains the C++ project, Unreal assets, four music tracks, tests and art generators. The Unreal Engine installation is separate. Use UE 5.9, Visual Studio 2022 Build Tools with MSVC v143 x64, the Windows SDK 10.0.26100, the .NET Framework 4.8 SDK and PowerShell 7.
 
 ```powershell
-git clone https://github.com/anonlinkyes/Lastwatch.git
+git clone --branch gameplay/foundry-hands-and-physics https://github.com/anonlinkyes/Lastwatch.git
 Set-Location Lastwatch
 .\Lastwatch.ps1 Check
 .\Lastwatch.ps1 Test

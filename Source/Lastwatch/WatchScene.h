@@ -8,6 +8,7 @@
 #include "TicketMotion.h"
 #include "GateMotion.h"
 #include "PipMotion.h"
+#include "MarketRoute.h"
 #include "VillagerMotion.h"
 #include "WatchWeather.h"
 #include "BrassMotion.h"
@@ -83,10 +84,49 @@ private:
     UPROPERTY() TArray<TObjectPtr<UAnimSequence>> FoundryActions;
     UPROPERTY(Transient) TMap<uint32,TObjectPtr<UMaterialInstanceDynamic>> GloveDyes;
     void LoadFoundry();
-    void AnimateArms(UPoseableMeshComponent& Arms,const FRifleMotion& Motion);
+    // Each visual slot keeps its mesh across frames. The match is still the
+    // authority for travel, contact, shot, reload and death timing.
+    UPROPERTY() TArray<TObjectPtr<UAnimSequence>> WeaponActions;
+    UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> CastMeshes;
+    UPROPERTY() TArray<TObjectPtr<UAnimSequence>> CastActions;
+    UPROPERTY(Transient) TArray<TObjectPtr<UPoseableMeshComponent>> ActorsOnStage;
+    UPROPERTY(Transient) TMap<uint32,TObjectPtr<UMaterialInstanceDynamic>> CastDyes;
+    struct FPerformance
+    {
+        int32 CastId=INDEX_NONE;
+        bool bUsed=false;
+        float Cycle=0, Running=0, Strike=0;
+        struct FPlant
+        {
+            FVector Anchor=FVector::ZeroVector, Release=FVector::ZeroVector;
+            FQuat Facing=FQuat::Identity;
+            float CatchUp=0.f;
+            bool bPlanted=false;
+        };
+        FPlant Steps[2];
+        FVector Previous=FVector::ZeroVector;
+        double HipSink=0.;
+        float JumpClock=-1.f, JumpAge=0.f, JumpHeight=0.f, JumpSpeed=0.f, Flight=0.f;
+    };
+    TArray<FPerformance> Performances;
+    void LoadCast();
+    UPoseableMeshComponent* Performer(int32 Slot,int32 CastId,const FTransform& Origin);
+    void SampleTake(int32 Slot,int32 Take,float Progress,float Weight=1.f);
+    void FinishTake(int32 Slot);
+    void HideCast();
+    void KeepWork(int32 Index,int32 Who,const FTransform& Base,float Clock,float Speech);
+    bool AnimateDefender(int32 Index,int32 CastId,const Watch::Player& Player,const FTransform& Base,
+                         float Clock,float Distance,float Dt,float Loading,FTransform* Attachments);
+    bool AnimateHunter(int32 Index,int32 Kind,const FTransform& Base,float Clock,float Travel,
+                       float Dt,float Depth,bool bEngaged,FTransform* EffectBones);
+    bool AnimateRemains(int32 Index,float Sink);
+    void SaveLastPose(int32 Index);
+    void AnimateArms(UPoseableMeshComponent& Arms,const FRifleMotion& Motion,int32 Weapon);
     UStaticMeshComponent* Mount(USceneComponent* Parent,UStaticMesh* Model,FVector Position);
     UStaticMesh* ShapeFor(uint32 Key) const;
     UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
+    UPROPERTY() TObjectPtr<UMaterialInterface> SignPaint;
+    void BuildLettering();
     UPROPERTY() TArray<TObjectPtr<UTexture2D>> Studies;
     UPROPERTY() TObjectPtr<UMaterialInterface> ValleyPaint;
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> ValleyLayers;
@@ -111,6 +151,7 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Gorge;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> MailSites;
     UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> SignalLights;
+    UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> ShopLights;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> OpeningParts;
     UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> OpeningLights;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> GatePennies;
@@ -236,6 +277,7 @@ private:
     struct FCapturedPose
     {
         FTransform Rest[FoeMotion::JointCount];
+        TArray<FTransform> LastPose;
         FTransform Frame;
         FVector Impulse = FVector::ZeroVector;
         float Age = 0.f;
@@ -245,7 +287,7 @@ private:
     void DropFoe(int32 Index,const Watch::Match& State);
     void AnimateFalls(float DeltaSeconds);
     TArray<FBodyPart> People[1+Watch::Villager::AppearanceCount], CastingHand, TeamKits[16];
-    TArray<FBodyPart> Townspeople, SignalParts, TeamTicket;
+    TArray<FBodyPart> Townspeople, SignalParts, TeamTicket, Pennants;
     TArray<FBodyPart> GateRails[3];
     Watch::GateMotion::State GateResponse[3];
     float LastGateSample=-1.f;
@@ -294,6 +336,8 @@ private:
     int32 PipPartner = INDEX_NONE;
     float PipYaw = 155.f;
     PipMotion::FState PipGait;
+    Watch::Market::Route::Trail PipTrail;
+    bool AnimateFox(const FTransform& Base,float Clock,float Travel,float YawStep,bool Bonded,bool Bell);
     void PosePip(const Watch::Match& State, float DeltaSeconds);
     UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> MovingMeshes;
     TArray<TArray<FTransform>> Poses;

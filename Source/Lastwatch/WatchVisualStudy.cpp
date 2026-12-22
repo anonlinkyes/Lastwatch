@@ -6,6 +6,7 @@
 #include "WatchScoreStudy.h"
 #include "WatchGaitFilm.h"
 #include "WatchRosterGallery.h"
+#include "MarketLedger.h"
 #include "TestHouseViews.h"
 #include "WatchHUD.h"
 #include "LetterCache.h"
@@ -16,6 +17,7 @@
 #include "Road.h"
 #include "Oilskin.h"
 #include "Components/SceneComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
@@ -33,6 +35,14 @@ struct FWatchVisualPass
     bool bScore=false,bFilm=false,bGallery=false,bDone=false,bFail=false,bExtended=false;
     int32 Test=0,Frame=0,Shots=0,Casts=0,ScoreState=0,Total=0;
     int32 GearHits=0,MagicHits=0,Letters=0;
+    struct FGaitSample
+    {
+        FVector Last[2]={};
+        double MinZ[2]={1000.,1000.},MaxZ[2]={-1000.,-1000.};
+        double Distance[2]={},PlantError[2]={},Jump=0;
+        int32 Pinned[2]={};
+        bool bHeld[2]={};
+    } Walk;
     uint32 Seed=1048;
     FString Set,Out;
     TArray<int32> Order;
@@ -82,6 +92,13 @@ struct FWatchVisualPass
         if(Set.Equals(TEXT("Trials"),ESearchCase::IgnoreCase)) Block(TEXT("Trials"),640,9);
         if(Set.Equals(TEXT("FeedPlate"),ESearchCase::IgnoreCase)) Block(TEXT("FeedPlate"),650,13);
         if(Set.Equals(TEXT("FirstArts"),ESearchCase::IgnoreCase)) Block(TEXT("FirstArts"),670,5);
+        if(Set.Equals(TEXT("Mercy"),ESearchCase::IgnoreCase)) Block(TEXT("Mercy"),680,16);
+        if(Set.Equals(TEXT("Counters"),ESearchCase::IgnoreCase)) Block(TEXT("Counters"),700,Watch::Market::Places);
+        if(Set.Equals(TEXT("Stitcher"),ESearchCase::IgnoreCase)) Block(TEXT("Stitcher"),732,1);
+        if(Set.Equals(TEXT("TeamKit"),ESearchCase::IgnoreCase)) Block(TEXT("TeamKit"),740,Watch::Arsenal::Count);
+        if(Set.Equals(TEXT("Carry"),ESearchCase::IgnoreCase)) Block(TEXT("Carry"),760,5);
+        if(Set.Equals(TEXT("Footwork"),ESearchCase::IgnoreCase)) Block(TEXT("Footwork"),770,5);
+        if(Set.Equals(TEXT("Wheels"),ESearchCase::IgnoreCase)) Block(TEXT("Wheels"),680,4);
         if(Set.Equals(TEXT("Advice"),ESearchCase::IgnoreCase)) Block(TEXT("Advice"),500,16);
         if(Set.Equals(TEXT("Grasp"),ESearchCase::IgnoreCase)) Block(TEXT("Grasp"),480,15);
         if(Set.Equals(TEXT("Overpass"),ESearchCase::IgnoreCase)) Block(TEXT("Overpass"),460,12);
@@ -206,6 +223,102 @@ struct FWatchVisualPass
                     P.slate.upgrades=15;
                 }
             }
+        }
+        else if(SceneNo>=700 && SceneNo<700+Watch::Market::Places)
+        {
+            const int32 Visit=SceneNo-700;
+            const auto& Site=Watch::Market::frame(Visit);
+            const auto& Lot=Watch::Market::place(Visit);
+            const auto Pos=Site.world(Visit<Watch::Market::Count?-.64f:2.92f,0.f);
+            P.x=Pos.x; P.y=Pos.y; P.hp=36; P.magic.energy=30; P.ammo=1;
+            M.wood=9; M.stores.iron=5; M.core=40; M.gates[1]=45;
+            P.slate.upgrades=15;
+            M.move(0,0,0);
+            Yaw=Lot.Yaw+180;
+            Pitch=Visit<Watch::Market::Count?-24.f:-12.f;
+            Verify(Watch::Market::stall(M,P)==Visit && M.hud(0).prompt.find(Lot.Name)!=std::string::npos,
+                TEXT("Correct service on approach"));
+        }
+        else if(SceneNo>=740 && SceneNo<740+Watch::Arsenal::Count)
+        {
+            // Render the shared character and equipment path up close
+            // without relying on a second PC or a live Steam connection.
+            const int32 Id=SceneNo-740;
+            M.join(1);
+            auto& Friend=M.players[1];
+            Friend.x=8.74f; Friend.y=1.44f; Friend.yaw=117.f;
+            Friend.rank=4; Friend.charges=80;
+            M.relics=7;
+            if(Friend.other==Id)
+            {
+                Verify(M.swap(1),TEXT("Equip teammate tool"));
+                for(int32 I=0;I<30;++I)M.tick(1.f/60.f);
+            }
+            Verify(M.equip(1,Id,Id%3==0?0:Id%3==1?6:8),TEXT("Equip teammate kit"));
+            Verify(Friend.weapon==Id,TEXT("Selected teammate gear"));
+            P.x=7.68f; P.y=1.66f; P.quest=1;
+            Yaw=6; Pitch=-14;
+        }
+        else if(SceneNo>=760 && SceneNo<765)
+        {
+            P.weapon=SceneNo==760 ? 0 : SceneNo-749;
+            P.owned|=1<<P.weapon;
+            P.ammo=P.capacity(); P.setParts(0);
+            P.other=P.melee()?0:12;
+            P.otherAmmo=Watch::Arsenal::get(P.other).magazine;
+        }
+        else if(SceneNo>=770 && SceneNo<775)
+        {
+            Walk=FGaitSample{};
+            M.join(1);
+            auto& Friend=M.players[1];
+            Friend.x=8.1f; Friend.y=-1.5f; Friend.yaw=90;
+            P.x=5.6f; P.y=-.22f; Yaw=0; Pitch=-16;
+            if(SceneNo==771 || SceneNo==772) Friend.yaw=SceneNo==771 ? 180:0;
+            if(SceneNo==774)
+            {
+                const auto& Site=Watch::Market::frame(Watch::Market::Bakery);
+                const auto Start=Site.world(4.3f,Watch::Market::DoorY);
+                const auto Eye=Site.world(6.63f,Watch::Market::DoorY+.38f);
+                Friend.x=Start.x; Friend.y=Start.y;
+                P.x=Eye.x; P.y=Eye.y;
+                Friend.yaw=Yaw=Watch::Market::place(Watch::Market::Bakery).Yaw+180;
+                Pitch=-11;
+            }
+            P.quest=1;
+        }
+        else if(SceneNo==732)
+        {
+            P.weapon=9; P.owned|=1<<P.weapon; P.ammo=7;
+            P.other=12; P.otherAmmo=0; P.setParts(0);
+            P.y=2.4f; Yaw=15; Pitch=-6;
+        }
+        else if(SceneNo>=680 && SceneNo<696)
+        {
+            const int32 SceneIndex=SceneNo-680;
+            constexpr float Views[][4]={
+                {-16.1f,6.6f,90,23},{-7.55f,-6.f,-90,21},{-12.65f,7.34f,129,21},
+                {15.65f,-15.7f,-56,39},{-4.5f,-3.25f,181,10},{-19.25f,-5.4f,-172,6},
+                {1.61f,-19.44f,-89,6},{-8.5f,21.f,152,10},{-9.f,-5.04f,129,5},
+                {3.2f,-8.6f,-90,0},{-21.45f,1.6f,142,2},{-19.6f,-20.f,-87,10}};
+            if(SceneIndex<12)
+            {
+                P.x=Views[SceneIndex][0]; P.y=Views[SceneIndex][1]; Yaw=Views[SceneIndex][2]; Pitch=Views[SceneIndex][3];
+            }
+            else
+            {
+                const int32 Shops[]={Watch::Market::Gunsmith,Watch::Market::Chapel,Watch::Market::Relics,Watch::Market::Inn};
+                const int32 Shop=Shops[SceneIndex-12];
+                const auto At=Watch::Market::frame(Shop).world(SceneIndex==15 ? -.47f:1.45f,-.79f);
+                P.x=At.x; P.y=At.y;
+                Yaw=Watch::Market::place(Shop).Yaw+163; Pitch=-8;
+            }
+            P.floorZ=Watch::Market::support(P.x,P.y).ground;
+            if(SceneIndex==10 || SceneIndex==14)
+            {
+                M.twilight=1.f; M.phase=Watch::Phase::Night; M.nightLeft=26;
+            }
+            if(SceneIndex==15) M.use(0);
         }
         else if(SceneNo>=670 && SceneNo<675)
         {
@@ -605,15 +718,15 @@ struct FWatchVisualPass
             {
                 const float Sign=M.map.camp.y>0 ? 1.f:-1.f;
                 P.x=M.map.camp.x+(Portrait==16 ? .28f:-.51f);
-                P.y=M.map.camp.y-1.66f*Sign;
+                P.y=M.map.camp.y-2.05f*Sign;
                 Yaw=FMath::RadiansToDegrees(FMath::Atan2(M.map.camp.y-P.y,M.map.camp.x-P.x));
-                Pitch=Portrait==16?-11.f:-6.f;
+                Pitch=Portrait==16?-22.f:-17.f;
             }
             else
             {
                 const bool Kitchen=Portrait==18;
-                P.x=Kitchen ? 1.30f : 12.8f; P.y=Kitchen ? -10.34f:10.59f;
-                Yaw=Kitchen ? -72.1f:98.5f; Pitch=-2.f;
+                P.x=Kitchen ? 2.65f : 12.8f; P.y=Kitchen ? -11.39f:11.04f;
+                Yaw=Kitchen ? -85.f:98.5f; Pitch=-4.f;
             }
             // Fit the weapon in daylight before the defender takes night watch.
             M.twilight=Portrait<4 ? .48f*(Portrait%3) : Portrait>=8 && Portrait<=11 ? 1.f:0.f;
@@ -1133,6 +1246,66 @@ struct FWatchVisualPass
         constexpr float Dt=1.f/60.f;
         const int32 N=Order[Test];
         auto& P=M.players[0];
+        if(N>=700 && N<700+Watch::Market::Places)
+        {
+            M.clock+=Dt;
+            if(Frame==51)
+            {
+                M.use(0);
+                Verify((M.marketBook&Watch::Market::Mark(N-700)) && Watch::Market::receipt(P.notice)
+                    && !M.hud(0).notice.empty(),TEXT("Counter action awarded once"));
+            }
+            return;
+        }
+        if(N>=740 && N<740+Watch::Arsenal::Count)
+        {
+            M.clock+=Dt;
+            auto& Friend=M.players[1];
+            if(Frame>=48)
+            {
+                if(Friend.melee())Friend.cooldown=FMath::Max(0.f,Friend.shotDelay()-(Frame-48)*Dt);
+                else Friend.reload=Friend.reloadSeconds()*(1.f-(Frame-48)/60.f);
+            }
+            return;
+        }
+        if(N>=760 && N<765)
+        {
+            M.clock+=Dt;
+            if(Frame>=32)
+            {
+                const float Pace=M.pace(0,Frame<93,false,false,false);
+                M.move(0,Pace*Dt,0);
+            }
+            return;
+        }
+        if(N>=770 && N<775)
+        {
+            if(Frame<4)return;
+            auto& Peer=M.players[1];
+            if(N==773)Peer.yaw=90.f+FMath::SmoothStep(43.f,61.f,float(Frame))*180.f;
+            M.pace(1,false,N==770,N==771 || N==772,false);
+            if(N==774 && Frame==28) M.act(1,Watch::Action::Jump);
+            if(Frame>=19 && Frame<100)
+            {
+                const float Shift=(N==770 ? 2.25f:2.6f)*Dt;
+                if(N==774)
+                {
+                    const auto& Site=Watch::Market::frame(Watch::Market::Bakery);
+                    M.move(1,-Site.c*Shift,-Site.s*Shift);
+                    Walk.Jump=FMath::Max(Walk.Jump,double(Peer.z));
+                }
+                else M.move(1,0,Shift);
+            }
+            M.tick(Dt);
+            return;
+        }
+        if(N==732)
+        {
+            M.clock+=Dt;
+            const float T=FMath::Clamp((Frame-64)/240.f,0.f,1.f);
+            P.reload=Frame>64?P.reloadSeconds()*(1.f-T):0.f;
+            return;
+        }
         if(N>=630 && N<640)
         {
             const int32 I=N-630;
@@ -1358,6 +1531,56 @@ struct FWatchVisualPass
             if(bExtended && !P.melee() && Frame==54+FMath::RoundToInt(P.reloadSeconds()*15)) Save(TEXT("C-Unseat"));
             if(bExtended && !P.melee() && Frame==54+FMath::RoundToInt(P.reloadSeconds()*44)) Save(TEXT("E-Rack"));
             if(!P.melee() && Frame==Limit-2) Verify(P.ammo==P.capacity() && P.reload<=0,TEXT("restored magazine"));
+        }
+        else if(N>=700 && N<700+Watch::Market::Places)
+        {
+            Limit=64;
+            if(Frame==44)Save(TEXT("Desk"));
+            if(Frame==60)Save(TEXT("Receipt"));
+        }
+        else if(N>=740 && N<740+Watch::Arsenal::Count)
+        {
+            Limit=101;
+            if(Frame==45)Save(TEXT("Hold"));
+            if(Frame==56)Save(TEXT("Start"));
+            if(!M.players[1].melee() && Frame==75)Save(TEXT("Tray"));
+            if(!M.players[1].melee() && Frame==90)Save(TEXT("Return"));
+        }
+        else if(N>=760 && N<765)
+        {
+            Limit=122;
+            if(Frame>57 && Frame<=93 && (Frame-58)%5==0)
+                Save(*FString::Printf(TEXT("Carry%03d"),Frame));
+            if(Frame==118) Save(TEXT("Walk"));
+        }
+        else if(N>=770 && N<775)
+        {
+            Limit=139;
+            if(Frame==22 || Frame==38 || Frame==54 || Frame==71 || Frame==85 || Frame==99 || Frame==133)
+                Save(*FString::Printf(TEXT("Step%03d"),Frame));
+            if(Frame==134)
+            {
+                const auto& Peer=M.players[1];
+                if(N==774)Verify(Walk.Jump>.1 && Peer.z==0 && Peer.floorZ>.28f,TEXT("Landed on shop floor"));
+                else Verify(Peer.y>1.4f && (N!=770 || Peer.crouch>.9f),TEXT("Keeper crossed lane"));
+                UE_LOG(LogTemp,Display,TEXT("LASTWATCH GAIT case=%d travel=%.2f,%.2f lift=%.2f,%.2f planted=%d,%d maxDriftCm=%.2f,%.2f jump=%.2f"),
+                    N,Walk.Distance[0],Walk.Distance[1],Walk.MaxZ[0]-Walk.MinZ[0],Walk.MaxZ[1]-Walk.MinZ[1],
+                    Walk.Pinned[0],Walk.Pinned[1],Walk.PlantError[0],Walk.PlantError[1],Walk.Jump);
+            }
+        }
+        else if(N==732)
+        {
+            Limit=309;
+            if(Frame>64 && (Frame%10==4 || (Frame>=223 && Frame<=238)))
+                Save(*FString::Printf(TEXT("Seat-%03d"),Frame-64));
+        }
+        else if(N>=680 && N<696)
+        {
+            const int32 Warm=N==680 ? 140:0;
+            Limit=Warm+(N<684 ? 103:46);
+            if(Frame==Warm+37) Save(TEXT("Street"));
+            if(N<684 && Frame==Warm+65) Save(TEXT("Spin"));
+            if(N<684 && Frame==Warm+95) Save(TEXT("Gust"));
         }
         else if(N>=670 && N<675)
         {
@@ -1649,9 +1872,45 @@ void AWatchController::StageGallery(AWatchPawn* Body)
         const bool bInspect=(Id>=230 && Id<310) || (Id>=330 && Id<350) || (Id>=430 && Id<436) ||
             (Id>=500 && Id<600) || Id>=610;
         const bool Show=Party->Page==EWatchPage::Play && Bench.players[0].armed() && (Id<100 || bRoster || (Id>=160 && Id<190) || (Id>=198 && Id<204) || bInspect);
-        if(auto* HUD=GetHUD()) HUD->bShowHUD=Id<100 || (Id>=110 && Id<119) || bRoster || Id==152 || (Id>=160 && Id<190) || (Id>=198 && Id<217) || bInspect;
+        if(auto* HUD=GetHUD()) HUD->bShowHUD=Id<100 || (Id>=110 && Id<119) || bRoster || Id==152 || (Id>=160 && Id<190) || (Id>=198 && Id<217) || (bInspect && Id<740);
         if(Body->Gun->IsVisible()!=Show) Body->Gun->SetVisibility(Show,true);
         ShowWorld(Body,Bench,1.f/60.f);
+        // Boot cost varies with a cold shader cache. Do not spend the
+        // first weapon's draw and sight frames behind the travel curtain.
+        if(((Id>=20 && Id<36) || Id>=700) && Run.Frame==1 && (!Scene->TerrainReady() || Scene->TerrainFade()>0.f))return;
+        // A-Ready must show the settled grip. Draw timing depends on
+        // the weapon, and a warm shader cache can expose a mid-draw pose.
+        if(Id>=20 && Id<36 && Run.Frame==1 && Rifle.DrawPhase<.999f)return;
+        if(Id>=760 && Id<765)
+        {
+            if(Run.Frame==74)
+                Run.Verify(Rifle.Run>.9f && Bench.players[0].sprinting,TEXT("Full sprint carry"));
+            if(Run.Frame==118)
+                Run.Verify(Rifle.Run<.01f && !Bench.players[0].sprinting,TEXT("Walk after release"));
+        }
+        if(Id>=770 && Id<775 && Run.Frame>=22 && Run.Frame<100)
+        {
+            auto* Mesh=Scene->ActorsOnStage.IsValidIndex(1)?Scene->ActorsOnStage[1].Get():nullptr;
+            Run.Verify(Mesh && Mesh->IsVisible(),TEXT("Loaded teammate skin"));
+            if(!Mesh)return;
+            auto& Check=Run.Walk;
+            for(int32 Side=0;Side<2;++Side)
+            {
+                const auto Foot=Mesh->GetBoneLocationByName(Side?TEXT("FootR"):TEXT("FootL"),EBoneSpaces::WorldSpace);
+                const auto& Plant=Scene->Performances[1].Steps[Side];
+                const double Step=FVector::Dist2D(Check.Last[Side],Foot);
+                Check.MaxZ[Side]=FMath::Max(Check.MaxZ[Side],Foot.Z);
+                Check.MinZ[Side]=FMath::Min(Check.MinZ[Side],Foot.Z);
+                if(Run.Frame>22) Check.Distance[Side]+=Step;
+                if(Plant.bPlanted && Check.bHeld[Side])
+                {
+                    ++Check.Pinned[Side];
+                    Check.PlantError[Side]=FMath::Max(Check.PlantError[Side],Step);
+                }
+                Check.bHeld[Side]=Plant.bPlanted;
+                Check.Last[Side]=Foot;
+            }
+        }
         if(Id>=610 && Id<620 && Run.Frame==70)
             Run.Verify(Body->Gun->IsVisible()==(Id!=610),TEXT("Arrival follows the crate handoff"));
         if(Id>=600 && Id<=605)

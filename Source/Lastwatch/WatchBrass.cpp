@@ -82,7 +82,8 @@ void AWatchScene::PoseBrass(const Watch::Match& State,float DeltaSeconds)
         }
         if(Piece.motion.ticks<0) Piece.clearRelease(State,Viewpoint);
         B::Impact At;
-        const auto& Pose=Piece.advance(State,T,At);
+        Piece.advance(State,T,At);
+        const auto Pose=Piece.motion.display(T);
         if(At.gain>0.f)
         {
             Audio.CaseLand(Piece.id,At.location,Viewpoint,float(ViewAngles.Yaw),

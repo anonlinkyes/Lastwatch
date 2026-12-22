@@ -3,73 +3,18 @@
 #include "WorldArt.h"
 #include "KeeperArt.h"
 #include "HouseFronts.h"
+#include "MarketArt.h"
 #include "Valley.h"
 #include <cmath>
 #include <cstddef>
 
-// Alternative set dressing for the same three approaches. All geometry is
-// decorative. World-space calls append to the village brush in metres. The
+// Alternative set dressing for the same three approaches. The expanded
+// autumn market shares lot coordinates with collision and services. The
 // small relic has its own local origin so it can be picked up independently.
 namespace Watch::SurvivorArt
 {
 namespace Salvage
 {
-    constexpr float Radians = .01745329251994f;
-
-    // Local X points out through the door. Rotate whole subassemblies so
-    // jambs, braces and the faces of weathered boards turn together.
-    inline void place(Brush& B, std::size_t First, float X, float Y, float Yaw, float Scale=1.f)
-    {
-        const float C=std::cos(Yaw*Radians), S=std::sin(Yaw*Radians);
-        for (auto I=First; I<B.pieces.size(); ++I)
-        {
-            auto& P=B.pieces[I];
-            const float A=P.x, D=P.y;
-            P.x=X+Scale*(A*C-D*S);
-            P.y=Y+Scale*(A*S+D*C);
-            P.z*=Scale;
-            P.sx*=Scale;
-            P.sy*=Scale;
-            P.sz*=Scale;
-            P.yaw+=Yaw;
-        }
-    }
-
-    inline void strut(Brush& B, float Ax,float Ay,float Az,float Bx,float By,float Bz,
-                      float Width,unsigned Paint)
-    {
-        const float X=Bx-Ax, Y=By-Ay, Z=Bz-Az;
-        const float XY=std::sqrt(X*X+Y*Y);
-        B.box((Ax+Bx)*.5f,(Ay+By)*.5f,(Az+Bz)*.5f,std::sqrt(XY*XY+Z*Z),
-              Width,Width,Paint,std::atan2(Y,X)/Radians,std::atan2(Z,XY)/Radians);
-    }
-
-    inline void hoop(Brush& B,float X,float Y,float Z,float Radius,float Gauge,unsigned Paint,int N)
-    {
-        const float Length=2.f*Radius*std::tan(180.f*Radians/N)+Gauge*.15f;
-        for (int I=0; I<N; ++I)
-        {
-            const float A=360.f*I/N;
-            B.box(X,Y+Radius*std::cos(A*Radians),Z-Radius*std::sin(A*Radians),
-                  Gauge,Gauge,Length,Paint,0,0,A);
-        }
-    }
-
-    inline void lamp(Brush& B,float X,float Y,float Z)
-    {
-        B.tube(X,Y,Z,.197f,.197f,.264f,Wick,0,0,0,true);
-        B.tube(X,Y,Z-.148f,.245f,.245f,.077f,Iron);
-        B.tube(X,Y,Z-.107f,.215f,.215f,.023f,Brass);
-        B.cone(X,Y,Z+.169f,.314f,.314f,.134f,Iron);
-        B.tube(X,Y,Z+.226f,.108f,.108f,.095f,Zinc);
-        B.tube(X,Y,Z+.318f,.026f,.026f,.159f,Iron);
-        for (int I=0; I<4; ++I)
-        {
-            const float A=I*90.f*Radians;
-            B.tube(X+.103f*std::cos(A),Y+.103f*std::sin(A),Z,.017f,.017f,.281f,Iron);
-        }
-    }
-
     inline void drum(Brush& B,float X,float Y,unsigned Finish)
     {
         B.tube(X,Y,.471f,.655f,.655f,.942f,Finish);
@@ -125,12 +70,6 @@ namespace Salvage
         // A piece of roofing keeps the cut ends dry.
         B.box(X,Y,1.054f,1.164f,1.576f,.049f,Zinc,0,-6);
         B.box(X+.203f,Y-.097f,1.107f,.23f,1.414f,.072f,Beam,7,-6);
-    }
-
-    inline unsigned board(int I)
-    {
-        constexpr unsigned Boards[]={Fir,Oak,Greywood,Fir,Beam,Oak,Fir,Split,Greywood};
-        return Boards[I%9];
     }
 
     inline void sideWindow(Brush& B,int Seed,bool Windward)
@@ -276,7 +215,7 @@ namespace Salvage
         strut(B,-.911f,Y,Cap-.346f,.177f,Y,Ridge-.566f,.034f,Iron);
     }
 
-    inline void shack(Brush& B,float X,float Y,float Yaw,int Seed,float Scale)
+    inline void shack(Brush& B,float X,float Y,float Yaw,int Seed,float Scale,bool Open=false)
     {
         const auto First=B.pieces.size();
         const float NearSide=Yaw>0 ? 1.f : -1.f;
@@ -287,7 +226,8 @@ namespace Salvage
         // Keep the original back wall. A half metre recess takes the
         // shop shelf and lets the front bars cast a shadow onto the goods.
         constexpr float Rear=-1.9715f;
-        B.box((Fronts::Back+Rear)*.5f,0,1.424f,Fronts::Back-Rear,4.94f,2.269f,Char);
+        if(!Open)
+            B.box((Fronts::Back+Rear)*.5f,0,1.424f,Fronts::Back-Rear,4.94f,2.269f,Char);
         for (int End : {-1,1})
         {
             const float S=float(End);
@@ -298,7 +238,8 @@ namespace Salvage
                 const float D=(I-9.5f)*.247f;
                 const float Top=Ridge-Slope*std::abs(D);
                 const bool Cut=End>0 && I>=Fronts::FirstBoard && I<=Fronts::LastBoard;
-                const float Start=Cut ? Fronts::Lintel:.29f;
+                const bool Entry=Open && End>0 && I>=3 && I<=8;
+                const float Start=Entry ? 2.46f : Cut ? Fronts::Lintel:.29f;
                 const float BoardX=1.992f*S+.003f*((I*5+Seed)%3-1);
                 B.box(BoardX,D,(Top+Start)*.5f,.084f,.247f,Top-Start,board(I*7+Seed));
                 if(Cut)
@@ -313,7 +254,12 @@ namespace Salvage
             {
                 B.box(2.073f*S,.493f*(I-4.5f),.184f,.173f,.471f,.297f,
                       (I+Seed)%3==0 ? Ash : Fieldstone);
-                B.box(0,2.491f*S,.411f+.221f*I,4.122f,.087f,.205f,board(I+Seed));
+                if(Open && I>=3 && I<=8)
+                {
+                    for(float E:{-1.f,1.f})
+                        B.box(E*1.377f,2.491f*S,.411f+.221f*I,1.368f,.087f,.205f,board(I+Seed));
+                }
+                else B.box(0,2.491f*S,.411f+.221f*I,4.122f,.087f,.205f,board(I+Seed));
             }
             for (int Corner : {-1,1})
             {
@@ -321,16 +267,58 @@ namespace Salvage
                 B.box(2.136f*Corner,2.487f*S,2.558f,.571f,.154f,.179f,Fir);
                 B.box(2.107f*Corner,2.484f*S,2.259f,.593f,.117f,.116f,Oak,0,55.f*Corner);
             }
-            const auto Wall=B.pieces.size();
-            sideWindow(B,Seed,S==NearSide);
-            B.box(2.575f,1.21f,1.235f,.126f,.137f,2.311f,Beam,0,0,-31);
-            B.box(2.617f,0,.417f,.129f,4.128f,.195f,Fir);
-            place(B,Wall,0,0,90.f*S);
+            if(Open)
+            {
+                // Thin windproof lining between the original plank courses,
+                // with a real opening on both sides of the room.
+                for(float E:{-1.f,1.f})
+                    B.box(E*1.363f,2.433f*S,1.39f,1.327f,.035f,2.206f,Char);
+                B.box(0,2.438f*S,.665f,1.43f,.04f,.754f,Beam);
+                B.box(0,2.438f*S,2.344f,1.43f,.04f,.35f,Beam);
+                MarketArt::light(B,Seed,S);
+            }
+            else
+            {
+                const auto Wall=B.pieces.size();
+                sideWindow(B,Seed,S==NearSide);
+                B.box(2.575f,1.21f,1.235f,.126f,.137f,2.311f,Beam,0,0,-31);
+                B.box(2.617f,0,.417f,.129f,4.128f,.195f,Fir);
+                place(B,Wall,0,0,90.f*S);
+            }
         }
-        Fronts::bay(B,Seed);
+        if(Open && Seed>6)
+        {
+            B.box(1.821f,1.107f,1.133f,.746f,1.419f,.131f,Oak);
+            B.box(1.733f,1.107f,.693f,.474f,1.198f,.772f,Beam);
+            B.box(2.031f,1.114f,1.739f,.11f,1.346f,.075f,Beam);
+            for(float S:{-1.f,1.f})
+                B.box(2.048f,1.114f+.273f*S,1.727f,.101f,.065f,1.209f,Fir);
+            if(Seed==8)
+            {
+                B.box(2.135f,1.123f,1.729f,.101f,.498f,.503f,Canvas);
+                B.box(2.203f,1.123f,1.729f,.048f,.366f,.121f,Rust);
+                B.box(2.207f,1.123f,1.729f,.048f,.121f,.366f,Rust);
+            }
+            else lamp(B,1.854f,1.514f,1.411f);
+        }
+        else
+        {
+            Fronts::bay(B,Seed);
+            if(Open)
+            {
+                B.box(1.486f,Fronts::Mid,1.716f,.041f,1.279f,1.19f,Beam);
+                B.box(1.737f,Fronts::Mid,.731f,.502f,1.252f,.813f,Oak);
+            }
+        }
         Fronts::shutter(B,Seed);
         Fronts::footings(B,Seed);
-        door(B,-.974f,Paint,Seed);
+        if(Open)
+        {
+            const auto Trade=Market::Lots[Seed-1].Sign;
+            MarketArt::porch(B,Trade);
+            MarketArt::room(B,Trade);
+        }
+        else door(B,-.974f,Paint,Seed);
         B.box(2.104f,.971f,2.897f,.085f,.642f,.337f,Char);
         for (int I=0; I<4; ++I)
         {
@@ -342,7 +330,7 @@ namespace Salvage
             B.box(2.15f,.763f,2.783f+(Seed%4)*.075f,.026f,.18f,.06f,Wick,0,0,0,true);
         roof(B,Slope,Seed%3==0 ? Petrol : (Seed%3==1 ? Zinc : Rust),Seed);
         flue(B,-NearSide*1.334f,Ridge);
-        if (Seed%2==0) lamp(B,2.967f,-1.563f,1.936f);
+        if (!Open && Seed%2==0) lamp(B,2.967f,-1.563f,1.936f);
         if (Seed==4)
         {
             // A patched aerial and a ladder against the repair shack.
@@ -354,13 +342,13 @@ namespace Salvage
             {
                 strut(B,1.806f,.334f,Ridge+1.183f,1.109f,2.134f*Sign,
                       Ridge-2.134f*Slope,.019f,Iron);
-                strut(B,.186f+.329f*Sign,3.728f,0,.186f+.329f*Sign,2.769f,2.961f,.081f,Fir);
+                if(!Open) strut(B,.186f+.329f*Sign,3.728f,0,.186f+.329f*Sign,2.769f,2.961f,.081f,Fir);
             }
-            for (int I=0; I<9; ++I)
+            for (int I=0; !Open && I<9; ++I)
                 B.box(.186f,3.647f-.102f*I,.248f+.314f*I,.728f,.068f,.064f,
                       I%3==0 ? Greywood : Oak);
         }
-        if (Seed==6)
+        if (Seed==6 && !Open)
         {
             // One wall is still missing its outer skin. Weighted canvas
             // hangs from a pole, with an old grain sack sewn over the split.
@@ -378,7 +366,12 @@ namespace Salvage
             B.box(.625f,-2.99f,1.472f,.527f,.031f,.05f,Ochre,0,6,-3);
             B.box(.779f,-2.959f,.838f,2.1f,.086f,.081f,Beam);
         }
-        if (Seed%2==1)
+        if (Open && Seed%2==1)
+        {
+            if(Seed==7) woodpile(B,2.873f,1.31f);
+            if(Seed==9) wheel(B,2.282f,1.548f);
+        }
+        else if (Seed%2==1)
         {
             woodpile(B,1.182f,NearSide*3.37f);
             wheel(B,2.291f,1.964f);
@@ -393,9 +386,12 @@ namespace Salvage
         B.tube(-.086f,NearSide*2.948f,2.386f-.41f*Slope,.145f,.145f,4.662f,Zinc,0,90);
         for (int I=-1; I<=1; ++I)
             B.box(1.72f*I,NearSide*2.917f,2.465f-.41f*Slope,.056f,.19f,.225f,Iron);
-        B.tube(-1.639f,NearSide*2.948f,1.531f,.117f,.117f,1.235f,Zinc);
-        B.tube(-1.639f,NearSide*2.948f,1.775f,.159f,.159f,.072f,Iron);
-        drum(B,-1.643f,NearSide*3.061f,Seed%2==0 ? Rust : Zinc);
+        if(!Open)
+        {
+            B.tube(-1.639f,NearSide*2.948f,1.531f,.117f,.117f,1.235f,Zinc);
+            B.tube(-1.639f,NearSide*2.948f,1.775f,.159f,.159f,.072f,Iron);
+            drum(B,-1.643f,NearSide*3.061f,Seed%2==0 ? Rust : Zinc);
+        }
         place(B,First,X,Y,Yaw,Scale);
     }
 
@@ -523,8 +519,41 @@ inline void buildings(Brush& B,bool West=false)
     using namespace Salvage;
     // Use the former building pads between the trees. The cook tent also
     // takes the place of the bright striped market behind Mira.
-    shack(B,West?-25.1f:-10.802f,-5.046f,9,1,1.f);
-    shack(B,West?-25.4f:-11.273f,4.716f,-5,2,1.07f);
+    if(West)
+    {
+        for(const auto& L:Market::Lots)
+        {
+            if(L.Sign<=Market::Guard)
+                shack(B,L.X,L.Y,L.Yaw,int(L.Sign)+1,L.Scale,true);
+            else
+                MarketArt::building(B,L);
+        }
+        for(const auto& Stall:Market::Stalls)
+        {
+            const bool Food=Stall.Sign==Market::Kitchen || Stall.Sign==Market::Canteen ||
+                            Stall.Sign==Market::Smokehouse;
+            shelter(B,Stall.X,Stall.Y,Stall.Yaw,Food);
+            const auto Start=B.pieces.size();
+            MarketArt::sign(B,Stall.Sign,MarketArt::StallX,0,MarketArt::StallZ);
+            for(float S:{-1.f,1.f}) B.box(2.213f,.823f*S,2.537f,.687f,.094f,.103f,Iron);
+            if(Stall.Sign==Market::Wheelwright) wheel(B,2.216f,1.227f);
+            if(Stall.Sign==Market::Smokehouse)
+            {
+                B.tube(1.718f,.025f,2.44f,.097f,.097f,2.126f,Beam,0,0,90);
+                for(int I=-2;I<=2;++I)
+                {
+                    const float Y=I*.423f;
+                    B.tube(1.713f,Y,2.251f,.026f,.026f,.399f,Sap);
+                    B.ball(1.71f,Y,1.912f,.193f,.247f,.471f,Rust,0,0,9.f*I);
+                }
+            }
+            place(B,Start,Stall.X,Stall.Y,Stall.Yaw);
+        }
+        cistern(B,19.248f,-21.181f);
+        return;
+    }
+    shack(B,-10.802f,-5.046f,9,1,1.f);
+    shack(B,-11.273f,4.716f,-5,2,1.07f);
     shelter(B,2.88f,-15.37f,90,true);
     shack(B,12.046f,-16.443f,94,3,1.f);
     shack(B,22.337f,-16.627f,99,4,1.056f);
@@ -577,14 +606,24 @@ inline void boundary(Brush& B,bool West=false)
         }
         place(B,First,X,Y,Turn);
     };
-    Rail(-6.49f,-11.48f,37.96f,14,0,7);
-    Rail(-6.49f,11.48f,37.96f,14,0,5);
     if(West)
     {
-        for(float Side : {-1.f,1.f}) Rail(-20.49f,11.48f*Side,14.f,6,0,Side>0?9:6);
-        Rail(-20.49f,-11.48f,22.96f,9,90,12);
+        // Follow the outer flood wall. Only the angler's race and Jo's
+        // serving shelf retain rails along the old market edge.
+        for(float S:{-1.f,1.f})
+            Rail(-38.8f,29.8f*S,70.27f,25,0,S>0 ? 9:6);
+        Rail(-38.8f,-29.8f,59.6f,21,90,12);
+        Rail(31.47f,-29.8f,18.32f,7,90,13);
+        Rail(31.47f,11.48f,18.32f,7,90,14);
+        Rail(-6.49f,11.48f,2.7114f,1,0,5);
+        Rail(2.09f,-11.48f,2.07f,1,0,7);
     }
-    else Rail(-6.49f,-11.48f,22.96f,9,90,12);
+    else
+    {
+        Rail(-6.49f,-11.48f,37.96f,14,0,7);
+        Rail(-6.49f,11.48f,37.96f,14,0,5);
+        Rail(-6.49f,-11.48f,22.96f,9,90,12);
+    }
     for (int Side : {-1,1})
     {
         const float S=float(Side);
@@ -1000,68 +1039,15 @@ inline void well(Brush& B)
     B.tube(.842f,.163f,.209f,.157f,.157f,.016f,Char,0,6);
 }
 
-// A second row of homes built above the old flood line. Reuse the town
-// palette so distant windows and boards share the existing draw batches.
-inline void upperHouses(Brush& B)
-{
-    using namespace Salvage;
-    constexpr float Lots[]={-18.8f,-10.7f,-2.4f,6.f,13.8f,24.1f};
-    for(int Side : {-1,1})
-    for(int Lot=0;Lot<6;++Lot)
-    {
-        const int N=(Side>0?3:0)+Lot;
-        const auto Start=B.pieces.size();
-        const float Eaves=5.15f+.56f*((N*5)%4),Pitch=26.f+3.f*(N%3);
-        const float Peak=Eaves+2.82f*std::tan(Pitch*Radians);
-        const auto Roof=N%3==1 ? Zinc : N%3==2 ? Petrol : Rust;
-        B.box(0,0,1.3f,4.94f,5.27f,3.4f,Fieldstone);
-        B.box(0,0,Eaves*.5f,4.73f,5.16f,Eaves,board(N));
-        for(int J=-2;J<=2;++J)
-        {
-            B.box(2.4f,J*1.24f,Eaves*.5f,.21f,.17f,Eaves,Beam);
-            const float Top=Peak-std::abs(J)*.95f*std::tan(Pitch*Radians);
-            B.box(2.36f,J*.95f,(Top+Eaves)*.5f,.12f,.96f,Top-Eaves,Oak);
-        }
-        for(float S : {-1.f,1.f})
-        {
-            const float Width=3.17f/std::cos(Pitch*Radians);
-            const float Height=Peak-1.55f*std::tan(Pitch*Radians);
-            B.box(0,S*1.55f,Height,5.97f,Width,.135f,Roof,0,0,S*Pitch);
-            B.box(3.f,S*1.55f,Height,.14f,Width,.23f,Beam,0,0,S*Pitch);
-            for(int K=-2;K<=2;++K)
-                B.box(K*1.13f,S*1.55f,Height+.09f,.064f,Width,.073f,Iron,0,0,S*Pitch);
-            const float Z=Eaves-1.15f;
-            B.box(2.54f,S*1.34f,Z,.17f,1.42f,1.57f,Char);
-            B.box(2.64f,S*1.34f,Z,.064f,1.20f,1.37f,Wick,0,0,0,true);
-            B.box(2.7f,S*1.34f,Z,.1f,1.34f,.10f,Beam);
-            B.box(2.7f,S*1.34f,Z,.1f,.085f,1.51f,Beam);
-            B.box(2.75f,S*1.34f,Z-.74f,.51f,1.55f,.12f,Fir);
-            strut(B,2.46f,0,Eaves-2.3f,2.46f,S*2.55f,2.12f,.18f,Beam);
-        }
-        B.box(0,0,Peak,6.28f,.28f,.20f,Beam);
-        B.box(2.48f,0,Eaves,.22f,5.62f,.25f,Beam);
-        B.box(2.48f,0,Eaves-2.3f,.22f,5.62f,.19f,Beam);
-        const float Flue=N%2 ? -1.7f:1.44f;
-        B.tube(-.63f,Flue,Peak,.38f,.38f,3.4f,Iron);
-        B.cone(-.63f,Flue,Peak+1.8f,.7f,.7f,.28f,Zinc);
-        place(B,Start,Lots[Lot]+Side*.46f,Side*(24.3f+(N%2)*.84f),-Side*(88.f+3.f*(N%3)));
-    }
-}
-
 inline constexpr float Crossings[]={-18.8f,-12.25f,-5.85f};
+inline constexpr double wire(double Y){return 3.72+Y*Y*.00485;}
 
 inline void westStreet(Brush& B)
 {
     using namespace Salvage;
+    MarketArt::walks(B);
     // The old flood market was rebuilt on a plank causeway. Keep each
     // support beyond the rail, leaving the aisles and crossroads open.
-    shack(B,-7.5f,-16.4f,88,7,.93f);
-    shelter(B,-16.1f,-15.5f,93,false);
-    shelter(B,-7.55f,15.6f,-87,true);
-    shack(B,-16.2f,16.6f,-94,8,1.02f);
-    upperHouses(B);
-    shack(B,-25.4f,-13.04f,24,9,.94f);
-    shelter(B,-25.6f,12.86f,-18,true);
     cistern(B,-23.2f,15.7f);
     for(int Plank=0;Plank<52;++Plank)
     {
@@ -1093,24 +1079,38 @@ inline void westStreet(Brush& B)
         {
             B.box(X,Side*12.18f,2.34f,.26f,.27f,4.68f,Beam);
             B.box(X,Side*12.18f,3.89f,1.7f,.24f,.21f,Oak);
-            B.box(X,Side*11.94f,3.98f,.29f,.75f,.29f,Iron);
-            strut(B,X-.94f,Side*12.18f,2.1f,X,Side*12.18f,3.87f,.12f,Oak);
+            B.tube(X,Side*11.94f,3.98f,.181f,.181f,.95f,Iron,0,0,90);
+            B.tube(X,Side*11.912f,3.98f,.357f,.357f,.146f,Brass,0,0,90);
+            B.tube(X,Side*12.365f,3.98f,.357f,.357f,.124f,Rust,0,0,90);
+            for(float D:{-1.f,1.f})
+            {
+                strut(B,X,Side*12.18f,2.52f,X+D*.74f,Side*12.18f,3.89f,.125f,Oak);
+                B.box(X+D*.726f,Side*12.18f,3.89f,.092f,.283f,.248f,Iron);
+                B.tube(X+D*.726f,Side*12.027f,3.89f,.085f,.085f,.044f,Brass,0,0,90);
+                // Belt loop round the upper pulley and the low takeoff wheel.
+                strut(B,X+D*.162f,Side*12.369f,3.98f,X+D*.234f,Side*12.369f,1.72f,.044f,Char);
+            }
+            B.tube(X,Side*12.353f,1.72f,.489f,.489f,.144f,Iron,0,0,90);
+            B.tube(X,Side*12.444f,1.72f,.215f,.215f,.135f,Brass,0,0,90);
+            for(float Z:{.23f,1.17f,2.56f,3.58f,4.56f})
+                B.box(X,Side*12.18f,Z,.284f,.295f,.088f,Iron);
+            B.box(X,Side*12.18f,.25f,.41f,.46f,.52f,Fieldstone);
         }
     }
     for(float X : Crossings)
     for(int N=0;N<26;++N)
     {
         const float Y=-11.7f+N*.9f;
-        const auto High=[](float T){return 3.72f+T*T*.00485f;};
-        strut(B,X,Y,High(Y),X,Y+.9f,High(Y+.9f),.023f,Iron);
+        strut(B,X,Y,float(wire(Y)),X,Y+.9f,float(wire(Y+.9f)),.023f,Iron);
     }
 }
 
 inline void landscape(Brush& B,unsigned Seed=0)
 {
+    const bool West=Wild::westStreet(Seed);
+    if(West) B.pieces.reserve(B.pieces.size()+15200);
     Woodcut::Scatter Scatter;
     Woodcut::terrain(B,Scatter,Seed);
-    const bool West=Wild::westStreet(Seed);
     buildings(B,West);
     boundary(B,West);
     if(West) westStreet(B);

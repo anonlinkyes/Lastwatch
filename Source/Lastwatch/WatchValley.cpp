@@ -138,6 +138,8 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
     PumpType=-1;
     for(auto Light:SignalLights) if(IsValid(Light)) Light->DestroyComponent();
     SignalLights.Reset();
+    for(auto Light:ShopLights) if(IsValid(Light)) Light->DestroyComponent();
+    ShopLights.Reset();
     Watch::Brush World;
     Watch::SurvivorArt::landscape(World,Seed);
     if (!World.pieces.empty() && Seed)
@@ -158,7 +160,21 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
     if(Watch::Wild::westStreet(Seed))
     {
         Mount(RegionRoot,WestBell,FVector(-2200,0,0));
-        for(int32 Id=0;Id<Watch::TownMotion::MarketCount;++Id)
+        BuildLettering();
+        // The lamp casts a warm, short spill from the glass, deliberately
+        // below the roof and away from the outside face of the rear wall.
+        for(int I=0;I<Watch::Market::Count;++I)
+        {
+            const auto& F=Watch::Market::frame(I);
+            const auto Site=F.world(-1.08f,-1.65f);
+            const uint32 Dye=I==Watch::Market::Relics ? 0x86e6bf :
+                I==Watch::Market::Infirmary || I==Watch::Market::Survey ? 0xffdfae : 0xffae5c;
+            auto* Lamp=MakeLight(FVector(Site.x*100.,Site.y*100.,198.*F.scale),Dye,326.f*F.scale);
+            Lamp->SetSourceRadius(18.f);
+            Lamp->SetVisibility(false);
+            ShopLights.Add(Lamp);
+        }
+        for(int32 Id=Watch::TownMotion::Signs;Id<Watch::TownMotion::MarketCount;++Id)
         {
             Watch::Brush Assembly;
             Watch::TownMotion::market(Assembly,Id);
@@ -301,12 +317,24 @@ void AWatchScene::UpdateValley(const Watch::Match& State)
     // when the whole sweep is behind the eye. Absolute time brings every
     // pivot back in phase before any part can enter the view.
     const FVector Forward=ViewAngles.Vector();
+    for(int I=0;I<ShopLights.Num();++I)
+    {
+        auto* Lamp=ShopLights[I].Get();
+        const float Range=float(FVector::DistSquared(Viewpoint,Lamp->GetComponentLocation()));
+        const float Fade=1.f-FMath::SmoothStep(850.f*850.f,1360.f*1360.f,Range);
+        if(Lamp->IsVisible()!=(Fade>0.f)) Lamp->SetVisibility(Fade>0.f);
+        if(Fade>0.f)
+        {
+            const float Breathing=.975f+.014f*FMath::Sin(I+State.clock*5.1f)+.011f*FMath::Sin(4.2f*I+State.clock*11.9f);
+            Lamp->SetIntensity((12.f+State.night()*3.f)*Breathing*Fade);
+        }
+    }
     for(int32 Id=0;Id<Market.Num();++Id)
     {
         auto* Part=Market[Id].Get();
-        const double Margin=Id<Watch::TownMotion::Signs ? 140.+1200.*FMath::Abs(Forward.Y):185.;
+        constexpr double Margin=185.;
         if(!bTitle && ((Part->GetComponentLocation()-Viewpoint)|Forward)<-Margin) continue;
-        Part->SetRelativeTransform(Watch::TownMotion::marketPose(Id,bTitle ? TitleSeconds : State.clock));
+        Part->SetRelativeTransform(Watch::TownMotion::marketPose(Id+Watch::TownMotion::Signs,bTitle ? TitleSeconds : State.clock));
     }
     for(int32 I=0;I<Trades.Num();++I)
         Trades[I]->SetRelativeTransform(Watch::TownMotion::pose(I,bTitle ? TitleSeconds : State.clock));

@@ -26,8 +26,13 @@ namespace Watch::FirearmMotion
         case 5: return {7.4f,-2.7f,6.1f, -7.6f,-28.f,-11.f,.59f,.48f,.66f};
         case 6: case 7: case 8: return {15.8f,-.8f,3.1f, -4.4f,-43.5f,-18.5f,.69f,.88f,1.18f};
         case 9: case 10: case 11: return {10.7f,-2.1f,4.3f, -5.5f,-34.f,-15.f,.84f,.55f,.8f};
-        case 12: case 13: case 14: case 15:
-            return {13.f,-1.f,4.8f, -3.f,-37.f,-21.f,.86f,.61f,.76f};
+        // A two-handed shaft lifts the upper wrist above the grip centre.
+        // Lower the assembly as a unit so the winding hand and the head of
+        // the tool clear the sightline through a full stride.
+        case 12: case 14: case 15:
+            return {13.f,-1.f,-4.f, -3.f,-37.f,-21.f,.86f,.61f,.76f};
+        case 13:
+            return {13.f,-.4f,-1.3f, -5.f,-37.f,-14.f,.79f,.61f,.76f};
         default: return {14.5f,-.9f,5.24f, -2.25f,-40.f,-26.f,1.f,.68f,1.f};
         }
     }

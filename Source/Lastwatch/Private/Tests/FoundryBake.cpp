@@ -2,11 +2,15 @@
 // or authoring dependencies are needed in the packaged game.
 #include "CoreMinimal.h"
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+#include "../../WatchCast.h"
+#include "../../Arsenal.h"
 #include "Animation/AnimData/IAnimationDataController.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetCompilingManager.h"
+#include "EditorFramework/AssetImportData.h"
+#include "Engine/Texture2D.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Materials/Material.h"
@@ -25,9 +29,9 @@
 namespace WatchBake
 {
 template<class T>
-T* Asset(const FString& Name)
+T* Asset(const FString& Name,const FString& Folder=FString())
 {
-    const FString Path=TEXT("/Game/Art/Foundry/")+Name;
+    const FString Path=TEXT("/Game/Art/Foundry/")+Folder+Name;
     UPackage* Pkg=CreatePackage(*Path);
     return NewObject<T>(Pkg,*Name,RF_Public|RF_Standalone|RF_Transactional);
 }
@@ -95,6 +99,8 @@ struct FSource
 
 struct FWorkshop
 {
+    FString Principal=TEXT("Mercy");
+    FString Folder;
     USkeleton* Skeleton=nullptr;
     USkeletalMesh* Arms=nullptr;
     UMaterial* Leather=nullptr;
@@ -111,7 +117,7 @@ struct FWorkshop
     bool Model(FString Id)
     {
         FSource S;
-        if(!S.Open(Id+TEXT(".lwmesh")))return false;
+        if(!S.Open(Folder+Id+TEXT(".lwmesh")))return false;
         const bool Skin=!S.Names.IsEmpty();
         const int32 Materials=S.Read<int32>(),Points=S.Read<int32>(),Faces=S.Read<int32>();
         if(Materials<=0 || Materials>128 || Points<3 || Points>250000 || Faces<=0 || Faces>500000)return false;
@@ -133,7 +139,7 @@ struct FWorkshop
         FReferenceSkeleton Ref;
         if(Skin)
         {
-            Skeleton=Asset<USkeleton>(TEXT("S_Mercy"));
+            Skeleton=Asset<USkeleton>(TEXT("S_")+Principal,Folder);
             FReferenceSkeletonModifier Edit(Ref,Skeleton);
             for(int32 I=0;I<S.Names.Num();++I)
             {
@@ -189,7 +195,7 @@ struct FWorkshop
         UE_LOG(LogTemp,Display,TEXT("LASTWATCH FOUNDRY %s vertices=%d tris=%d slots=%d bones=%d"),*Id,Points,Faces,Materials,S.Names.Num());
         if(Skin)
         {
-            Arms=Asset<USkeletalMesh>(TEXT("SK_Mercy"));
+            Arms=Asset<USkeletalMesh>(TEXT("SK_")+Principal,Folder);
             TArray<FSkeletalMaterial> Mats;
             for(auto Slot:Slots)Mats.Emplace(Leather,Slot,Slot);
             const FMeshDescription* Levels[]={&D};
@@ -220,10 +226,14 @@ struct FWorkshop
         Model->Build(true);
         return Save(Model);
     }
-    bool Clip(FString Name,int32 Rate)
+    bool Clip(FString Name,int32 Rate,FString InputPrefix=FString())
     {
         FSource S;
-        if(!Skeleton || !S.Open(Name+TEXT(".lwpose")) || S.Names.Num()!=Arms->GetRefSkeleton().GetNum())return false;
+        if(!Skeleton || !Arms || !S.Open(InputPrefix+Name+TEXT(".lwpose")) ||
+            S.Names.Num()!=Arms->GetRefSkeleton().GetNum())return false;
+        for(int32 I=0;I<S.Names.Num();++I)
+            if(Arms->GetRefSkeleton().GetBoneName(I)!=S.Names[I] ||
+               Arms->GetRefSkeleton().GetParentIndex(I)!=S.Parents[I])return false;
         const int32 Frames=S.Read<int32>();
         if(Frames<2 || Frames>1000)return false;
         TArray<FTransform> Keys;
@@ -232,7 +242,7 @@ struct FWorkshop
             if(!Keys.Add_GetRef(S.Pose()).IsValid())return false;
         }
         if(!S.Done())return false;
-        UAnimSequence* Anim=Asset<UAnimSequence>(TEXT("A_Mercy")+Name);
+        UAnimSequence* Anim=Asset<UAnimSequence>(TEXT("A_")+Principal+Name,Folder);
         Anim->SetSkeleton(Skeleton);
         Anim->SetPreviewMesh(Arms);
         auto& Controller=Anim->GetController();
@@ -261,6 +271,104 @@ struct FWorkshop
         return Ok && Save(Anim);
     }
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchCastBake,"Lastwatch.Foundry.Cast",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FWatchCastBake::RunTest(const FString&)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    if(!FApp::IsUnattended() || !FParse::Param(Args,TEXT("WatchFoundry")))return true;
+    const bool Foes=FParse::Param(Args,TEXT("FoundryFoes"));
+    const bool Keepers=FParse::Param(Args,TEXT("FoundryKeepers"));
+    const bool Companion=FParse::Param(Args,TEXT("FoundryCompanion"));
+    int32 Selected=-1;
+    FParse::Value(Args,TEXT("FoundryActor="),Selected);
+    auto* Cloth=LoadObject<UMaterial>(nullptr,TEXT("/Game/Art/Foundry/M_Oilcloth.M_Oilcloth"));
+    if(!TestNotNull(TEXT("Cloth master"),Cloth)) return false;
+    for(int32 Actor=0;Actor<Watch::Cast::Actors;++Actor)
+    {
+        const bool IsFoe=Actor>=Watch::Cast::Humans;
+        const bool Include=Actor==Watch::Cast::Pip ? Companion : IsFoe ? Foes:Keepers;
+        if(!Include || (Selected>=0 && Selected!=Actor))continue;
+        WatchBake::FWorkshop W;
+        W.Leather=Cloth;
+        W.Principal=Watch::Cast::Names[Actor];
+        W.Folder=TEXT("Cast/");
+        if(!TestTrue(W.Principal,W.Model(W.Principal))) return false;
+        for(int32 Clip=0;Clip<Watch::Cast::clips(Actor);++Clip)
+        {
+            const FString Id=Watch::Cast::clip(Actor,Clip);
+            if(!TestTrue(W.Principal+Id,W.Clip(Id,60,W.Folder+W.Principal)))return false;
+        }
+    }
+    return true;
+}
+
+// Interchange node identifiers retain the importing machine's absolute
+// paths. These generated tiles only need Unreal's relative source record.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchPortableArt,"Lastwatch.Foundry.PortableArt",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FWatchPortableArt::RunTest(const FString&)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    if(!FApp::IsUnattended() || !FParse::Param(Args,TEXT("WatchFoundry")) ||
+        !FParse::Param(Args,TEXT("PortableArt"))) return true;
+    for(const TCHAR* Tile:{TEXT("WeatheredSkin"),TEXT("Herringbone"),TEXT("Limewash"),
+        TEXT("FerryEnamel"),TEXT("MercySigns"),TEXT("CartTrack")})
+    for(const TCHAR* Layer:{TEXT("CR"),TEXT("N")})
+    {
+        const FString Key=FString::Printf(TEXT("T_%s_%s"),Tile,Layer);
+        const FString Path=TEXT("/Game/Art/Morning/")+Key;
+        UTexture2D* Texture=LoadObject<UTexture2D>(nullptr,*(Path+TEXT(".")+Key));
+        if(!TestNotNull(Key,Texture))return false;
+        if(!TestTrue(Key+TEXT(" source"),Texture->Source.GetSizeX()==4096 &&
+            Texture->Source.GetSizeY()==4096 && Texture->AssetImportData &&
+            Texture->AssetImportData->GetSourceFileCount()==1))return false;
+        auto Files=Texture->AssetImportData->GetSourceData().SourceFiles;
+        if(!TestTrue(Key+TEXT(" is relocatable"),FPaths::IsRelative(Files[0].RelativeFilename) &&
+            FPaths::GetBaseFilename(Files[0].RelativeFilename)==Key))return false;
+        if(Texture->AssetImportData->GetClass()==UAssetImportData::StaticClass())continue;
+        FAssetCompilingManager::Get().FinishAllCompilation();
+        Texture->AssetImportData=NewObject<UAssetImportData>(Texture);
+        Texture->AssetImportData->SetSourceFiles(MoveTemp(Files));
+        UPackage* Package=Texture->GetOutermost();
+        Package->MarkPackageDirty();
+        FSavePackageArgs SaveArgs;
+        SaveArgs.TopLevelFlags=RF_Public|RF_Standalone;
+        const FString Filename=FPackageName::LongPackageNameToFilename(Path,FPackageName::GetAssetPackageExtension());
+        if(!TestTrue(Key,UPackage::SavePackage(Package,Texture,*Filename,SaveArgs)))return false;
+        UE_LOG(LogTemp,Display,TEXT("LASTWATCH FOUNDRY portable %s"),*Key);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchGunBake,"Lastwatch.Foundry.Weapons",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FWatchGunBake::RunTest(const FString&)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    if(!FApp::IsUnattended() || !FParse::Param(Args,TEXT("WatchFoundry")) ||
+        !FParse::Param(Args,TEXT("FoundryWeapons"))) return true;
+    WatchBake::FWorkshop W;
+    W.Arms=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Art/Foundry/SK_Mercy.SK_Mercy"));
+    if(!TestNotNull(TEXT("Shared hands"),W.Arms)) return false;
+    W.Skeleton=W.Arms->GetSkeleton();
+    W.Folder=TEXT("Weapons/");
+    int32 Selected=-1;
+    FParse::Value(Args,TEXT("FoundryGun="),Selected);
+    for(int32 Index=1;Index<Watch::Arsenal::Count;++Index)
+    {
+        if(Selected>=0 && Selected!=Index) continue;
+        W.Principal=FString::Printf(TEXT("W%02d"),Index);
+        for(int32 Action=0;Action<Watch::Cast::HandCount;++Action)
+        {
+            if(Action==1 && Watch::Arsenal::melee(Index))continue;
+            const FString Id=Watch::Cast::Hands[Action];
+            if(!TestTrue(W.Principal+Id,W.Clip(Id,120,W.Principal)))return false;
+        }
+    }
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchFoundryBake,"Lastwatch.Foundry.Bake",

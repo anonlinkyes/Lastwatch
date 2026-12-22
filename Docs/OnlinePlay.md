@@ -4,7 +4,7 @@ The online development version uses SteamSockets with Epic's [shared Steam devel
 
 ## In the game
 
-Use the [0.4.28 Field Trials ZIP](https://github.com/anonlinkyes/Lastwatch/releases/download/field-trials-0.4.28/Lastwatch-04-FieldTrials.zip) for everyone. Each player needs a separate signed-in Steam account and a Steam friendship with the host. Close other Lastwatch copies first. The earlier 0.4.27 package and Interim03 are incompatible.
+Use the same package for everyone. The public [Foundry 0.4.31 ZIP](https://github.com/anonlinkyes/Lastwatch/releases/download/foundry-0.4.31/Lastwatch-0431-Foundry.zip) predates the expanded Mercy market. For a 0.4.32 test, build both copies from the same commit. Market snapshots can carry additional data for the daily supply ledger. Each player needs a separate signed-in Steam account and a Steam friendship with the host. Close other Lastwatch copies first.
 
 1. Start Steam in online mode before opening Lastwatch. Check the status at the bottom of the main menu.
 2. The host chooses **New Game → Host on Steam** (N, H), waits until the watch opens and chooses **Copy join code** (C). Before sending privately, check the pasted line begins with **LW4-**. If you see old text, discard it and press C again. Co-op starts in town. Begin story is a solo tutorial. Use **Return to village** to play. Escape reopens the party menu.

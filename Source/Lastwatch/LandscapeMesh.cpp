@@ -41,6 +41,7 @@ enum class ESection : uint8 { Ridge, Verge, Orchard };
 // This keeps the two halves of a quad together on a slope or under snow.
 static ELayer Cover(uint32 Rgb,ESection Section)
 {
+    if(Rgb==Watch::TownGround::ClayMark) return CartTrack;
     if (Rgb&Leaves::Mask) return Canopy;
     if (Rgb&VergeFlora::Rooted) return Foliage;
     if(Section==ESection::Orchard)
@@ -331,6 +332,7 @@ static FPages Generate(uint32 Seed,bool Journey)
     }
     Watch::Regions::ApplyLandscape(Verge,Pines,Ridges,Seed,Journey);
     Watch::TownGround::upland(Verge,Seed);
+    if(Watch::Wild::westStreet(Seed))Watch::TownGround::market(Verge,Seed);
     if(Journey) Watch::Road::ApplyTerrain(Verge,Pines,Seed);
     VergeFlora::town(Verge,Seed);
     FPages Pages;

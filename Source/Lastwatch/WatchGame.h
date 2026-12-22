@@ -74,7 +74,11 @@ namespace Watch
         float reloadSeconds() const { return melee() ? 1.f : gear().reload; }
         float z = 0, vertical = 0, crouch = 0, landing = 0;
         bool sprinting = false, duck = false;
-        float eyeZ() const { return z + 1.65f - .57f*crouch; }
+        // Local jump height is separate from the floor, derived from the
+        // layout on both the server and the receiving peer.
+        float floorZ=0;
+        float feet() const { return floorZ+z; }
+        float eyeZ() const { return feet() + 1.65f - .57f*crouch; }
         float raiseTime() const { return melee() ? .2f : gear().raise; }
         float kick() const { return gear().kick; }
         float shotDelay() const { return gear().delay; }
@@ -138,6 +142,7 @@ namespace Watch
         unsigned seed = 0; // zero selects the original three-wave scenario
         Wild::Layout map{};
         Reclaim::Stores stores;
+        unsigned marketBook=0; // one signature per market counter per day
         float nightLeft = 0;
         int relics = 0, choice = 0;
         bool epilogue = false;
@@ -157,7 +162,8 @@ namespace Watch
         bool yardActive() const { return seed && phase==Phase::Day && !remaining(); }
         bool yard(int slot) const;
         bool canFish(int slot) const;
-        Creel::Cast fishing(int slot) const { return {seed,worldDay(),slot,grubs}; }
+        bool fishingBait() const { return grubs || (marketBook&(1u<<Market::Grain)); }
+        Creel::Cast fishing(int slot) const { return {seed,worldDay(),slot,fishingBait()}; }
         void unpack(int slot);
 
         void setValley(unsigned value);

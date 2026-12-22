@@ -13,6 +13,8 @@ bool FWatchWeatherTest::RunTest(const FString&)
     namespace Weather=Watch::Weather;
     namespace Regions=Watch::Regions;
     bool bRegion=true, bBounds=true, bSmooth=true, bStorm=true, bTitles=true;
+    bool bOvercast=true, bFronts=true, bNight=true;
+    int WetStarts=0, WetEnds=0;
     // At least one full cycle, including the seam and both directions
     // of travel. Sample at low frame rate to exercise sound cue timing.
     for (unsigned Seed : {0u,1u,2u,3u,43328u,413u,1662u,1011u})
@@ -30,6 +32,27 @@ bool FWatchWeatherTest::RunTest(const FString&)
                 bBounds &= P>=0.f && P<=1.f;
             bBounds &= W.SunScale>.64f && W.SkyScale>.84f && W.FogScale<=1.45f;
             bSmooth &= FMath::Abs(W.Wind-Prev.Wind)<.03f && FMath::Abs(W.Rain-Prev.Rain)<.013f;
+            // Check the sky even on the dry frame immediately before or after rain.
+            // The island cycle includes a dry-to-wet transition across its seam.
+            bFronts &= FMath::Abs(W.Clear-Prev.Clear)<.022f;
+            if (Prev.Rain==0 && W.Rain>0)
+            {
+                ++WetStarts;
+                bFronts &= Prev.Clear<.041f;
+            }
+            if (Prev.Rain>0 && W.Rain==0)
+            {
+                ++WetEnds;
+                bFronts &= W.Clear<.041f;
+            }
+            if (W.Rain>.001f)
+            {
+                bOvercast &= W.Clear<.041f && W.SunScale<.71f && W.SkyScale<.89f
+                    && W.FogScale>1.29f && W.Tint.B<.87f;
+                const auto Night=Weather::sample(Seed,W.Time,Biome,1.f);
+                bNight &= Night.Clear==W.Clear && Night.Rain==W.Rain
+                    && Night.SkyScale>W.SkyScale && Night.FogScale<W.FogScale;
+            }
             const double Travel=.5*(W.Wind+Prev.Wind)*(W.Time-Prev.Time);
             bSmooth &= FMath::Abs(W.WindSeconds-Prev.WindSeconds-Travel)<.00025;
             bRegion &= W.Rain==0 || Biome==Regions::Autumn || Biome==Regions::Island;
@@ -69,6 +92,10 @@ bool FWatchWeatherTest::RunTest(const FString&)
     }
     TestTrue(TEXT("Weather stays within bounds during a full cycle"),bBounds);
     TestTrue(TEXT("Wind motion and precipitation blend across fronts"),bSmooth);
+    TestTrue(TEXT("Cloud cover rolls in before the first drops and lingers after rain"),
+        bFronts && WetStarts>0 && WetEnds>0);
+    TestTrue(TEXT("Rain dims the sun and skylight under near-total cloud cover"),bOvercast);
+    TestTrue(TEXT("Night rain keeps the same cloud deck with gentler fog and fill"),bNight);
     TestTrue(TEXT("Each biome gets its own precipitation and vegetation"),bRegion);
     TestTrue(TEXT("Weather titles include Rain, Snow, Dust and Clear"),bTitles);
     TestTrue(TEXT("A broad cloud pulse precedes a single audible rumble"),bStorm);

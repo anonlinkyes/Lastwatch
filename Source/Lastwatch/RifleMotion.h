@@ -123,7 +123,7 @@ struct FRifleMotion
 
     FActionPhase LoadPhase, ToolPhase;
     bool bReplicated=false, bStowing=false, bRenderPace=false;
-    float SwingDelay=0, SwingLeft=0, Swing=0;
+    float SwingDelay=0, SwingLeft=0, Swing=0, PickBlend=0;
     int32 HitSerial=INDEX_NONE;
     float ContactDelay=0;
     float LastHeight=0, LastHeightClock=-1, AirSpeed=0;

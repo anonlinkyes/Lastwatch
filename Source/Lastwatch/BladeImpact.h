@@ -42,11 +42,11 @@ namespace Watch::BladeImpact
         const float Range=P.gear().range;
         const FVector Ray=FRotator(0,P.yaw,0).Vector();
         const FVector Across(Ray.X*Range,Ray.Y*Range,-P.z);
-        const auto Surface=Collision::sweep(World,P.x,P.y,P.z+.775f,
+        const auto Surface=Collision::sweep(World,P.x,P.y,P.feet()+.775f,
             float(Across.X),float(Across.Y),float(Across.Z),.035f);
         if(!Surface.hit() || FMath::Abs(Surface.fraction*Range-P.aimDistance)>.22f) return {};
         const FVector Up(Surface.nx,Surface.ny,Surface.nz);
-        const FVector From(P.x,P.y,P.z+.775f);
+        const FVector From(P.x,P.y,P.feet()+.775f);
         return {(From+Across*Surface.fraction)*100.-Up*3.2,Up,Surface.material,true};
     }
 }

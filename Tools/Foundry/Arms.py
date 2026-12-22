@@ -9,11 +9,11 @@ import math
 
 import bpy
 import bmesh
-from mathutils import Vector, Matrix
+from mathutils import Vector
 
 
-WRIST = {'l': Vector((44.2, 9.85, -25.15)), 'r': Vector((18.7, 21.4, -26.7))}
-ELBOW = {'l': Vector((16., -10., -41.)), 'r': Vector((0., 32., -40.))}
+WRIST = {'l': Vector((47.10, 5.05, -17.45)), 'r': Vector((18.7, 21.4, -26.7))}
+ELBOW = {'l': Vector((25., -25., -23.)), 'r': Vector((0., 32., -40.))}
 ORDER = ('pinky', 'ring', 'middle', 'index')
 
 
@@ -21,8 +21,8 @@ def chains(side):
     """Metacarpophalangeal, proximal, distal and tip centres by finger."""
     if side == 'l':
         points = {
-            'thumb': ((44.33, 10.30, -22.94), (46.67, 11.51, -18.87),
-                      (48.50, 11.70, -17.10), (50.77, 12.40, -16.18)),
+            'thumb': ((49.14, 5.79, -15.82), (51.41, 8.87, -14.48),
+                      (52.64, 10.78, -14.09), (52.90, 13.10, -14.11)),
             'index': ((51.78, 13.42, -20.30), (51.975, 18.115, -19.75),
                       (52.07, 19.57, -17.15), (52.23, 19.37, -15.47)),
             'middle': ((49.925, 13.42, -20.30), (49.99, 18.225, -19.75),
@@ -97,7 +97,6 @@ EDGE = '9C6444'
 TACK = 'C0A77A'
 COPPER = 'B5834A'
 GILT = 'D3A365'
-BLACK = '2A2524'
 IRON = '435053'
 SLEEVE = '2C4853'
 HEM = '243A44'
@@ -167,7 +166,7 @@ class _Pattern:
         self.layers.append(material)
         self.uv.extend((u / UV_UNIT, v / UV_UNIT) for u, v in coords)
 
-    def sew(self, a, b, color, t):
+    def sew(self, a, b, color, t, skip=()):
         """Close a strip, unwrapping measured distances around the section."""
         n = len(a)
         assert n == len(b)
@@ -179,8 +178,9 @@ class _Pattern:
             step = ((points[a[i]] - points[a[j]]).length +
                     (points[b[i]] - points[b[j]]).length) * .5
             mat = color(i) if callable(color) else color
-            self.face((a[i], a[j], b[j], b[i]), mat, (
-                (u, t), (u+step, t), (u+step, t+ds), (u, t+ds)))
+            if i not in skip:
+                self.face((a[i], a[j], b[j], b[i]), mat, (
+                    (u, t), (u+step, t), (u+step, t+ds), (u, t+ds)))
             u += step
         return t + ds
 
@@ -195,7 +195,11 @@ class _Pattern:
     def attach(self, ob):
         palette = list(dict.fromkeys(self.layers))
         mesh = bpy.data.meshes.new('Mercy | field gloves and rolled sleeves')
-        mesh.from_pydata(self.points, [], self.polys)
+        # Omit the unused palm grid under the continuous thumb web.
+        used = sorted({index for poly in self.polys for index in poly})
+        remap = {i:j for j,i in enumerate(used)}
+        mesh.from_pydata([self.points[i] for i in used], [],
+                         [tuple(remap[i] for i in face) for face in self.polys])
         for color in palette:
             material = bpy.data.materials.get(color) or bpy.data.materials.new(color)
             material.diffuse_color = [pow(i / 255., 2.2) for i in bytes.fromhex(color)] + [1.]
@@ -222,7 +226,8 @@ class _Pattern:
         bpy.context.collection.objects.link(obj)
         obj.parent = ob
         groups = {bone.name: obj.vertex_groups.new(name=bone.name) for bone in ob.data.bones}
-        for i, influences in enumerate(self.weights):
+        for i, source in enumerate(used):
+            influences = self.weights[source]
             total = sum(influences.values())
             assert 1 <= len(influences) <= 4 and abs(total - 1.) < .0001
             for group, amount in influences.items():
@@ -241,20 +246,21 @@ def _palm_band(side, t):
     end = (bones['pinky'][0] + bones['index'][0]) * .5
     u = max(0., t)
     aim = V((0., 1., .11)) if lt else V((.89, -.41, .02))
-    a = w + 2.5*d
+    guide = V((.39,.81,-.26)).normalized() if lt else d
+    a = w + (3.02 if lt else 2.5)*guide
     b = end - 1.85*aim
-    center = (w + d*t*7. if t < 0 else
+    center = (w + guide*t*7. if t < 0 else
               (1-u)**3*w + 3*u*(1-u)**2*a + 3*u*u*(1-u)*b + u**3*end)
-    width0 = (V((.63, -.71, -.29)) if lt else V((-.55, .11, .86)))
+    width0 = (V((.85, -.42, .21)) if lt else V((-.55, .11, .86)))
     width1 = (bones['index'][0] - bones['pinky'][0]).normalized()
-    width = _project(width0, d).lerp(width1, _ease(u)).normalized()
-    outer0 = d.cross(_project(width0, d)) * (1 if lt else -1)
+    width = _project(width0, guide).lerp(width1, _ease(u)).normalized()
+    outer0 = guide.cross(_project(width0, guide)) * (1 if lt else -1)
     outer1 = V((0., .1, -1.)) if lt else V((.20, 1., -.05))
     normal = outer0.lerp(outer1, _ease(u)).normalized()
     # Along the radial edge, the pad of the thumb blends into the
     # thenar volume instead of producing a mirror of the ulnar edge.
     half = 2.87 + .76 * _ease(u*1.4) + .14 * sin(PI*u)
-    layer = 1.84 + .25 * sin(PI*u) - .68 * _ease((u-.33)/.67)
+    layer = 1.81 + (.47 if lt else .19) * sin(PI*u) - .71 * _ease((u-.33)/.67)
     return center, width, normal, half, layer
 
 
@@ -294,6 +300,7 @@ def _palm_coords(side, t, index):
         neighbor = min(3, chord+1) if local > .5 else max(0, chord-1)
         adj = chains(side)[ORDER[neighbor]][0]
         target = q.lerp((q+adj)*.5, 2.*abs(local-.5))
+        target.x -= .87 * max(0., 1. - abs(pos-3.)*2.)
         if neighbor == chord:
             target += across*(local-.5)*span
     if index in (17, 18, 19, 37, 38, 39):
@@ -317,7 +324,7 @@ def _glove(pattern, side):
               .47, .60, .70, .79, .86, .92, .965, 1.):
         row = []
         for i in range(40):
-            skin = _weights(fore, hand, _ease((t+.20)/.405))
+            skin = _weights(fore, hand, _ease((t+.31)/.64))
             if t > .86:
                 u = (i/4 if i <= 16 else (36-i)/4 if 20 <= i <= 36 else
                      (4. if i < 20 else 0.))
@@ -328,7 +335,8 @@ def _glove(pattern, side):
                 skin = _blend(skin, finger, .46*_ease((t-.86)/.14))
             row.append(pattern.vert(_palm_coords(side, t, i), skin))
         if rings:
-            distance = pattern.sew(rings[-1], row, HIDE if t > .13 else WRAP, distance)
+            skip = range(16,26) if side=='l' and 5 < len(rings) <= 11 else ()
+            distance = pattern.sew(rings[-1], row, HIDE if t > .01 else WRAP, distance, skip)
         else:
             pattern.end(row, WRAP, _palm_band(side, t)[0], {fore: 1.})
         rings.append(row)
@@ -339,6 +347,8 @@ def _glove(pattern, side):
     for i in range(1, 4):
         a, b = final[4*i], final[36-4*i]
         direction = V((0., 1., 0.)) if side == 'l' else V((.84, -.54, 0.))
+        if side == 'r' and i == 3:
+            direction = V((.37, .61, .9))
         sep.append([a]+[pattern.vert(pattern.points[a].lerp(pattern.points[b], j/4) +
                                      direction*(.18*sin(PI*j/4)),
                                      _blend(pattern.weights[a],pattern.weights[b],j/4))
@@ -349,11 +359,11 @@ def _glove(pattern, side):
         root += final[32-4*i:37-4*i] + [sep[i][3]]
         assert len(root) == 16
         _finger(pattern, side, digit, root)
-    _finger(pattern, side, 'thumb', None)
+    _finger(pattern, side, 'thumb', None, rings)
     _tailor_palm(pattern, side, rings)
 
 
-def _finger(pattern, side, digit, root):
+def _finger(pattern, side, digit, root, palm=None):
     thumb = digit == 'thumb'
     left = side == 'l'
     path = chains(side)[digit]
@@ -366,11 +376,11 @@ def _finger(pattern, side, digit, root):
     if root:
         rows.append(root)
 
-    def section(center, tangent, span, thick, skin, dye, phase):
+    def section(center, tangent, span, thick, skin, dye, phase, fold=None):
         nonlocal length
         direction = tangent.normalized()
         if thumb:
-            target = (V((-.12, -1., .06)) if left else
+            target = (V((.00, -.66, .81)) if left else
                       V((-1., -.38, 0.)).lerp(V((0., -1., .13)), min(1., phase*1.68)))
             outer = _project(target, direction)
             width = outer.cross(direction) * (1. if left else -1.)
@@ -387,8 +397,37 @@ def _finger(pattern, side, digit, root):
             # row of identical tubing as the weapon swings into view.
             pad = .062*sin(PI*phase) * max(0., -v)
             p = center + width*(u*span) + outer*v*(thick+pad)
+            if thumb:
+                # Raised knuckles and a wider fan of leather at the foot
+                # of the thumb. Keep the contact side of the tip true.
+                root_flare = math.exp(-((phase-.126)/.136)**2)
+                saddle = math.exp(-((phase-.50)/.115)**2)
+                bulge = math.exp(-((phase-.643)/.058)**2)
+                seam = .065*sin(phase*47.+1.3*u)*max(0.,1.-phase/.5)
+                if left:
+                    p += width*(.44*min(0.,u)*root_flare + .064*bulge*u)
+                p += outer*max(0.,v)*(.116*root_flare-.151*saddle+.102*bulge+seam)
+            if fold is not None and v < 0.:
+                # The inside of a knuckle folds into a pinched gusset while
+                # its dorsal strip splays. Reserve the extra width of the
+                # loaded curl before attaching the crease weights.
+                knot, t = fold
+                a, b = axis[knot-1], axis[knot]
+                length0 = min(1.62*radius if knot == 1 else 1.09*radius,
+                              .471*vectors[knot-1].length,
+                              (.47 if knot == 1 else .61)*vectors[knot].length)
+                line = path[knot] + (a if t < .5 else b) * (2.*t-1.) * length0
+                crease = (line + width*u*span + outer*v*radius*(1.-.072*sin(PI*t)))
+                p = p.lerp(crease, _ease(-v))
             if not thumb and phase < .12:
                 p = pattern.points[root[j]].lerp(p, .57+phase*3.5)
+            if left and not thumb and phase <= .221:
+                # The hollow just above each finger crotch stretches into
+                # an asymmetrical cushion. Do not raise the pressure face.
+                belly = math.exp(-((phase-.108)/.056)**2)
+                hollow = math.exp(-((phase-.042)/.027)**2)
+                p += outer*(.061*belly*max(0.,v) - .076*v*hollow)
+                p -= width*(.037*u*math.exp(-((phase-.181)/.064)**2))
             row.append(pattern.vert(p, skin))
         if rows:
             def shade(index):
@@ -396,15 +435,24 @@ def _finger(pattern, side, digit, root):
                     return dye if index < 8 else WRAP
                 if index in (0, 7, 8, 15):
                     return WRAP
+                if left and not thumb and phase < .096:
+                    return HIDE if phase < .063 else BRUISE
                 return dye if index < 8 else BRUISE
             length = pattern.sew(rows[-1], row, shade, length)
-        else:
+        elif not (left and thumb):
             pattern.end(row, dye, center - .13*direction, skin)
         rows.append(row)
 
-    if thumb:
-        for t, multiplier in ((-.105, .66), (.02, 1.18), (.19, 1.47), (.36, 1.46), (.57, 1.31)):
-            web = V() if left else V((.73, .57, -.55)) * (1.-_ease(t/.61))
+    if thumb and left:
+        # Reserve the radial opening in the same continuous glove as the
+        # four finger webs. Fan the metacarpal out into the palm instead
+        # of plunging a tube through it.
+        section(path[0]+vectors[0]*.58, axis[0], radius*1.27, radius*1.21,
+                {joints[0]:1.}, WRAP, .58/3)
+        rows = _web(pattern, palm, rows[0])
+    elif thumb:
+        for t, multiplier in ((-.105, .81), (.02, 1.31), (.19, 1.51), (.36, 1.54), (.57, 1.33)):
+            web = V((.73, .57, -.55)) * (1.-_ease(t/.61))
             section(path[0] + vectors[0]*t + web, axis[0], radius*multiplier, radius*multiplier,
                     _weights('hand_'+side, joints[0], _ease((t+.16)/.60)), WRAP, t*.33)
     else:
@@ -424,7 +472,8 @@ def _finger(pattern, side, digit, root):
             center = path[knot] + reach * ((t*t)*b - (1.-t)**2*a)
             fraction = knot/3 + (t-.5)*.157
             section(center, a.lerp(b,t), radius*peak*.98, radius*peak*height,
-                    _weights(joints[knot-1], joints[knot], _ease(.03+.94*t)), color, fraction)
+                    _weights(joints[knot-1], joints[knot], .68*t+.32*_ease(t)),
+                    color, fraction, (knot,t) if left and not thumb else None)
         if knot == 1:
             section(path[1]+vectors[1]*.5, b, radius*.944, radius*.975, {joints[1]:1.}, HIDE, .5)
 
@@ -437,6 +486,48 @@ def _finger(pattern, side, digit, root):
                 last, HIDE, 1.)
     pattern.end(rows[-1], HIDE, tip + axis[2]*tip_width*.933, last)
     _tailor_finger(pattern, side, digit, rows)
+    return rows
+
+
+def _web(pattern, palm, top):
+    """Sweep a sixteen-sided thumb into a larger curved palmar opening."""
+    grid = ([(16,v) for v in range(8,5,-1)] + [(u,5) for u in range(16,26)] +
+            [(26,v) for v in range(5,11)] + [(u,11) for u in range(26,16,-1)] +
+            [(16,v) for v in range(11,8,-1)])
+    outer = [palm[v][u] for u,v in grid]
+    assert len(outer) == 32
+    # The short side of this skin fold cups the thenar eminence at the
+    # wrist. The far side sweeps into a concave web beside the index.
+    pattern_rows = []
+    length = 0.
+    for t in (.146, .343, .596, .792):
+        ring = []
+        for i,j in enumerate(top):
+            a = outer[2*i]
+            p = pattern.points[a]
+            q = pattern.points[j]
+            toward = p.lerp(q,t)
+            a0 = i*TAU/16
+            distal = max(0.,-sin(a0))
+            ridge = max(0.,sin(a0))
+            hollow = math.exp(-((i-9.)/1.25)**2)
+            arch = V((.18*cos(a0)+.11*hollow, -.52*ridge-.61*distal-.28*hollow,
+                      .36+.15*ridge-.31*hollow))
+            point = toward + sin(PI*t)*arch
+            blend = _blend(pattern.weights[a],pattern.weights[j],.68*t+.32*_ease(t))
+            ring.append(pattern.vert(point, blend))
+        if pattern_rows:
+            length=pattern.sew(pattern_rows[-1], ring, HIDE, length)
+        else:
+            for i in range(16):
+                a,b,c = [outer[(2*i+k)%32] for k in (0,1,2)]
+                x,y = ring[i],ring[(i+1)%16]
+                coords = ((0.,0.),(.45,0.),(.90,0.),(0.,.42),(.90,.42))
+                for ix,face in (((0,1,3),(a,b,x)),((1,2,4),(b,c,y)),((1,4,3),(b,y,x))):
+                    pattern.face(face,HIDE,[coords[k] for k in ix])
+        pattern_rows.append(ring)
+    pattern.sew(pattern_rows[-1],top,WRAP,length)
+    return pattern_rows+[top]
 
 
 def _thread(pattern, path, radius, color, n=5, closed=False):
@@ -504,7 +595,7 @@ def _inset(pattern, surface, layout, color, thick=.086, m=10, n=8):
         row = []
         for i in range(m+1):
             a,b = layout(i/m,j/n)
-            layer = thick * (.39 if i in (0,m) or j in (0,n) else 1.)
+            layer = thick * (.68 if i in (0,m) or j in (0,n) else 1.)
             row.append(pattern.vert(*surface(a,b,layer)))
         for i in range(m,-1,-1):
             a,b = layout(i/m,j/n)
@@ -522,11 +613,13 @@ def _tailor_palm(pattern, side, rings):
     surface = _surface(pattern,rings)
 
     def shield(u,v):
+        if side == 'r':
+            return 8.46+(u-.5)*(7.9-.57*(2*v-1.)**4), 5.93+4.7*v-.35*(2*u-1.)**2
         w = 5.81 - .82*(2*v-1)**4
-        top = 14.52 - 1.25*(2*u-1)**2 + .22*cos(TAU*3*u)
+        top = 11.94 - .96*(2*u-1)**2 + .17*cos(TAU*3*u)
         bottom = 6.25 + .94*(2*u-1)**4
         return 8.+(2*u-1)*w, bottom+(top-bottom)*v
-    _inset(pattern,surface,shield,WRAP,.109,12,9)
+    _inset(pattern,surface,shield,WRAP,.102 if side=='l' else .076,12,9)
     for edge in (.041,.959):
         _thread(pattern,[surface(*shield(edge,j/11),.102) for j in range(12)],.061,OIL)
         for j in range(7):
@@ -545,8 +638,8 @@ def _tailor_palm(pattern, side, rings):
     # repair passes over the contact patch on the inside of the grip.
     if side == 'l':
         def pad(u,v):
-            x = 23.66 + (u-.5)*(6.36-1.46*(2*v-1)**4)+.19*v
-            y = 5.07 + 7.44*v + .88*(2*u-1)**2*(1.-2*v)
+            x = 34.82 + (u-.5)*(6.16-1.46*(2*v-1)**4)+.19*v
+            y = 6.9 + 6.21*v + .88*(2*u-1)**2*(1.-2*v)
             return x,y
         _inset(pattern,surface,pad,BRUISE,.12,8,8)
         _thread(pattern,[surface(*pad(.06,t/9), .127) for t in range(10)], .063, WELT)
@@ -558,6 +651,13 @@ def _tailor_palm(pattern, side, rings):
             t = .26+.145*i
             _thread(pattern,[surface(*pad(u,s),.145) for u,s in ((.37,t),(.64,t+.12))],.048,OIL)
             _thread(pattern,[surface(*pad(u,s),.169) for u,s in ((.4,t+.12),(.64,t))],.044,TACK)
+        # Curved palm creases and two angled bar tacks where the wrist
+        # strap takes the pull of the stock.
+        for u,v,start,stop in ((27.24,7.58,4.36,4.61),(29.47,11.02,3.06,2.38)):
+            _thread(pattern,[surface(u+start*t,v+stop*t-.38*sin(t*PI),.014)
+                             for t in (0.,.19,.37,.53,.69,.85,1.)],.045,BRUISE)
+        for v in (6.24,6.9):
+            _thread(pattern,[surface(u,v+.14*j,.032) for j,u in enumerate((31.3,32.1,32.8))],.041,WRAP)
 
 
 def _tailor_finger(pattern, side, digit, rows):
@@ -566,18 +666,24 @@ def _tailor_finger(pattern, side, digit, rows):
         def thumb_piece(u,v):
             width = 6.07-1.30*(2*v-1)**4
             return 4.+width*(u-.5), 1.24+8.16*v+.73*(2*u-1)**2*(1.-2*v)
-        _inset(pattern,surface,thumb_piece,BRUISE,.097,7,8)
+        _inset(pattern,surface,thumb_piece,BRUISE,.106,10,12)
         for edge in (.08,.92):
-            _thread(pattern,[surface(*thumb_piece(edge,t/9),.091) for t in range(10)],.059,WELT)
+            _thread(pattern,[surface(*thumb_piece(edge,t/12),.117) for t in range(13)],.059,WELT)
         for i in range(5):
             a=.13 + .15*i
-            _thread(pattern,[surface(*thumb_piece(.235,t),.128) for t in (a,a+.076)], .042,TACK)
-        _thread(pattern,[surface(*thumb_piece(i/9,.951),.113) for i in range(10)],.051,EDGE)
+            _thread(pattern,[surface(*thumb_piece(.235,t),.143) for t in (a,a+.076)], .042,TACK)
+        _thread(pattern,[surface(*thumb_piece(i/12,.951),.123) for i in range(13)],.051,EDGE)
         # No piping crosses the intermediate joint or opposing thumb pad.
         for edge in (1.46,6.49):
             _thread(pattern,[surface(edge,t,.022) for t in (10,11,12,13,15,16,18,20,21,22)],.039,WRAP)
         for i in range(3):
             _thread(pattern,[surface(5.85,t,.028) for t in (11.2+1.7*i,12.06+1.7*i)],.033,TACK)
+        # Soft nail shield with a small leather half-moon at the tip.
+        def tip(u,v):
+            edge = 2*u-1.
+            return 4.+edge*(2.59-.43*(2*v-1.)**4), 17.91+5.04*v-.97*v*edge*edge
+        _inset(pattern,surface,tip,BRUISE,.055,6,5)
+        _thread(pattern,[surface(*tip(a/8,.89),.061) for a in range(9)], .043, EDGE)
     else:
         for edge in (1.51,6.49):
             _thread(pattern,[surface(edge,t,.018) for t in (1,2,3,4,6,8,10,12,14,16,18,20,21)],.034,WELT)
@@ -586,6 +692,16 @@ def _tailor_finger(pattern, side, digit, rows):
         _thread(pattern,[surface(t,3.49,.043) for t in (1.5,2,3,4,5,6,6.5)], .047,WRAP)
         for i in range(2):
             _thread(pattern,[surface(t,3.10,.031) for t in (2.19+2.*i,3.35+2.*i)],.037,TACK)
+        if side == 'l':
+            # Keep these out of the stock contact line. The palm face has
+            # one shallow roll at each finger root, and diagonal wear on
+            # either side of the flexing knuckle.
+            for edge in (9.34,14.66):
+                _thread(pattern,[surface(edge,t,.02) for t in (1.24,2.,3.,4.,5.1)],.033,WRAP)
+            _thread(pattern,[surface(u,1.75+.22*sin((u-9.45)*.64),.021)
+                             for u in (9.4,10.2,11.,12.,13.,13.8,14.6)],.036,WRAP)
+            for edge in (10.0,14.0):
+                _thread(pattern,[surface(edge,t,.025) for t in (2.18,2.68)],.032,EDGE)
 
 
 def _sleeve(pattern, side):
@@ -598,6 +714,10 @@ def _sleeve(pattern, side):
     hand, fore = 'hand_'+side, 'forearm_'+side
     left = side == 'l'
     phase = .17 if left else 2.73
+    # Extended tools can pull the entire elbow into frame. Continue the
+    # same weighted skin to the shoulder end of the first-person sleeve.
+    extension = 25. if left else 42.
+    hem = length + extension
 
     def skin(along):
         return _weights(fore, hand, .56*_ease((along+3.23)/3.6))
@@ -608,7 +728,7 @@ def _sleeve(pattern, side):
         return (w + axis*z + (side_to_side + up)*(radius+offset), skin(z))
 
     def ruffle(z, a):
-        drop = max(0., (-z-6.) / (length-6.))
+        drop = max(0., min(1., (-z-6.) / (length-6.)))
         # A hanging cloth fold is oblique. Its lower edge sits beneath
         # the highlight, and deep compression fans towards the seam.
         g = .58*sin(2.1*a+phase) + .33*sin(3.*a-1.8*phase)
@@ -622,6 +742,9 @@ def _sleeve(pattern, side):
         t = max(0., min(1., (-z-5.1) / (length-5.1)))
         gathered = _ease((-z-5.83)/2.97)
         outer = 4.01 + (1.22+.92*sin(t*2.62) + ruffle(z,a))*gathered
+        shoulder = max(0.,-length-z)
+        outer += _ease(shoulder/16.)*(1.35+.34*sin(a+phase+.13*z))
+        outer += .42*math.exp(-((shoulder-3.8+1.33*cos(a))/.97)**2)
         return place(z, a, outer, offset, .887)
 
     def tube(profile, surface, panels):
@@ -636,7 +759,9 @@ def _sleeve(pattern, side):
             prev = ring
         pattern.end(prev, dye, w + axis*(z+.125), skin(z))
 
-    folds = [(-length-2., -1., HEM), (-length-1.58, -.27, HEM)]
+    folds = [(-hem, -1., HEM), (-hem+.42, -.27, HEM)]
+    for i in range(17):
+        folds.append((-hem+.98+(extension-1.98)*i/17,0.,SLEEVE))
     for i in range(35):
         z = -length-1. + (length-5.05)*i/34
         folds.append((z, 0., SLEEVE))
@@ -644,10 +769,10 @@ def _sleeve(pattern, side):
     tube(folds, cloth, 32)
 
     seam = 1.15 if left else -.75
-    _thread(pattern, [cloth(-length+(.04+length-7.9)*i/23, seam-.052, .045)
-                      for i in range(24)], .118, HEM)
-    _thread(pattern, [cloth(-length+(length-7.9)*i/23, seam+.025, .083)
-                      for i in range(24)], .061, DENIM)
+    seam_start=[-hem+1.4+(extension-1.4)*i/18 for i in range(18)]
+    seam_z=seam_start+[-length+(length-7.9)*i/23 for i in range(24)]
+    _thread(pattern, [cloth(z, seam-.052, .045) for z in seam_z], .118, HEM)
+    _thread(pattern, [cloth(z, seam+.025, .083) for z in seam_z], .061, DENIM)
     for i in range(11):
         z = -7.99-.94*i
         _thread(pattern, [cloth(z, seam+.10, .085), cloth(z-.48, seam+.10, .085)], .05, CORD)

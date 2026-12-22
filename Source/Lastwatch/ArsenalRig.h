@@ -208,7 +208,7 @@ inline FSockets sockets(int Id,int Barrel=0)
             S.grip=point(289,0,-84);
             S.support=point(515,0,-37);
             S.port=point(403,0,-58);
-            S.packGrip=point(403,Id==11 ? -42 : 0,Id==11?-126:-149);
+            S.packGrip=point(403,Id==11 ? -42 : 0,Id==11?-147:-149);
             S.pivot=point(341,0,-43);
             S.boltDelta=FVector(-2.8,0,0);
         }
@@ -600,7 +600,11 @@ inline void reloadPose(FArmPose& Out,const FSockets& S,int Id,float R,float Acti
     const float Arc=4.f*Away*(1.f-Away);
     const float Guide=Refill>0.f ? Arc : 0.f;
     const FVector Bow=Refill>0.f ? FVector(2.6,-1.6,1.8) : FVector(bBox && !bEmpty ? -1.6 : 0.,-2.5,.7);
-    const FVector At=FMath::Lerp(Seated+Draw*Pull,Belt,double(Away))+Bow*Arc;
+    // On a break action the cartridge rims must pass to the left of the
+    // receiver before descending to the belt. Wait for the longest shell
+    // to clear the tube, then reverse that arc before chambering.
+    const float Around=bBreak ? 13.f*ease(.70f,1.f,Pull)*(1.f-ease(.17f,.94f,Away)) : 0.f;
+    const FVector At=FMath::Lerp(Seated+Draw*Pull,Belt,double(Away))+Bow*Arc-FVector(0,Around,0);
     const FQuat Turn=FRotator(-13*Away+6*Guide,-26*Away-5*Arc,11*Away+8*Guide).Quaternion()*Socket.GetRotation();
     Out.Pack=FTransform(Turn,At-Turn.RotateVector(S.packGrip));
     Out.bCartridge=R<BeltStart || R>BeltEnd;

@@ -15,7 +15,7 @@ constexpr unsigned Steel=0x536167, Blued=0x303e48, Ink=0x151e25, Edge=0x91a3a4;
 constexpr unsigned Leather=0x69402e, Tape=0xb3a082, Bark=0x58372e, Wood=0x92532f;
 constexpr unsigned Brass=0xd2a359, Signal=0xb5432d, Jade=0x376063;
 
-// Small, silhouette-first versions of the locker items. Draw in the
+// Instanced multiplayer versions of the locker items. Draw in the
 // villager's local frame, centimetres from the stock along the bore.
 struct FItem
 {
@@ -122,6 +122,21 @@ void front(FParts& Parts,int Id,const Finish& Colour)
         }
         if (I==1) B.pipe(End-12,0,0,6,Width+.64,Steel);
         if (I==2) B.pipe(End-6,0,0,2,Width+1,Id==0 ? Signal : Colour.trim);
+        // Turned iron muzzle, recessed bore and a band of brazed metal.
+        // The twin tubes have separate mouths and a bridge at the post.
+        if(Id==6)
+        {
+            for(double Side : {-1.,1.})
+                B.pipe(End-.11,Side*1.95,0,.29,2.88,0x0a0e11);
+            B.box(End-4,0,1.5,3.1,5.2,1.4,Blued);
+        }
+        else
+        {
+            B.pipe(End-.72,0,0,1.12,Width+1.2,Steel);
+            B.pipe(End-.02,0,0,.12,Width*.72,0x0a0e11);
+        }
+        B.pipe(End-1.7,Id==6 ? -1.95:0,0,.62,Width+1.22,Id==0?Brass:Colour.trim);
+        if(Id==6) B.pipe(End-1.7,1.95,0,.62,Width+1.22,Colour.trim);
         Post.box(End-4,0,3.9,2.4,1.6,5.6,Ink);
         Post.pipe(End-4,0,6.5,1.8,1,Colour.trim);
     }
@@ -228,6 +243,56 @@ void fireArm(FParts& Parts,int Id,const Finish& Dye)
             for (int I=0; I<3; ++I) B.pipe(47+I*4,0,0,1.6,6.8,Dye.light,true);
             if (Id==2) B.box(62,0,2.9,29,2,2,Brass);
             if (Id==11) Pack.wheel(36,0,-14,10,13,Dye.shade);
+        }
+    }
+    // Preserve the distinctive metalwork from the workbench on the
+    // smaller carried model without emitting a separate mesh per player.
+    if(bPistol)
+    {
+        for(double Side : {-1.,1.})
+            B.box(Grip,Side*2.45,-8.9,4,.66,7.6,Wood,-10);
+        B.wheel(Grip-.3,0,-10,5.94,1.46,Brass);
+        if(Id!=5)
+        {
+            A.box(45,0,4.52,9.5,1.72,.45,Steel);
+            for(int I=0;I<3;++I)
+                A.box(35.7+I*.87,0,1.25,.37,6.8,3.4,Blued,-18);
+        }
+    }
+    else
+    {
+        const unsigned Badge=Id==0?Jade:Dye.enamel;
+        // Three bands hold the shoulder pad together. A riveted plate
+        // crosses the receiver. It stays fixed when the bolt opens.
+        B.box(1.3,0,-6,1.5,7.25,11.6,Leather,-3);
+        B.box(10.2,0,-.32,2.55,7.15,3.35,Tape,6);
+        B.box(12.2,0,-.24,.61,7.28,3.32,Leather,6);
+        B.wheel(11.1,0,-1,7.4,1.49,Brass);
+        B.box(25.3,0,-1.04,9.7,8.01,4.71,Badge);
+        B.wheel(22.25,0,-1.05,8.37,1.1,Brass);
+        B.wheel(28.45,0,-1.05,8.37,1.1,Brass);
+        B.box(25.4,0,-1.05,2.3,8.2,2.3,Dye.trim,45);
+        B.box(30.8,0,3.5,9.6,5.2,1.08,Steel);
+        B.box(34.5,0,4.19,1.5,3.2,.69,Brass);
+        if(!bBreak)
+        {
+            B.box(43,0,-2.55,2.1,7.63,6.25,Badge);
+            B.box(45.05,0,-2.55,.84,6.9,5.79,Bark);
+            B.box(46.25,0,-2.55,.84,6.95,5.79,Tape);
+            B.wheel(43,0,-2.9,7.88,1.45,Brass);
+            if(Id==0)
+            {
+                B.box(41.75,0,.25,1.31,8.19,5.18,Steel);
+                Pack.box(35,-8.7,-.25,3,.56,1.49,Brass);
+                B.pipe(55.8,0,-1.38,2.21,6.8,Blued);
+                B.pipe(68,0,-1.16,1.36,6.49,Brass);
+            }
+        }
+        else
+        {
+            A.box(43,0,-4.21,1.1,7,4.84,Steel);
+            A.box(45.22,0,-4.66,1,6.87,4.35,Tape);
+            A.wheel(44.5,0,-4.74,7.1,1.53,Brass);
         }
     }
     front(Parts,Id,Dye);

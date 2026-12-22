@@ -274,6 +274,114 @@ namespace Watch::TownGround
         spill(B,Soil,R,Root+W*.42,Spin-.69f,2.14f,.369f,.072f,false);
     }
 
+    constexpr uint32 ClayMark=0xad684d;
+    // One continuous skin follows the desire lines across Mercy. The
+    // worn shoulders dissolve under the grass, even at three-way junctions.
+    // Use a dedicated stream, so decoration cannot move a harvest or quest.
+    inline void market(Mesh& B,uint32 Seed)
+    {
+        using namespace Watch::Market;
+        struct Track { XY a,d; float inv,w; };
+        TArray<Track,TInlineAllocator<64>> Routes;
+        auto trail=[&](XY A,XY C,float Width)
+        {
+            const float Dx=C.x-A.x,Dy=C.y-A.y;
+            Routes.Add(Track{A,{Dx,Dy},1.f/FMath::Max(.01f,Dx*Dx+Dy*Dy),Width*.5f});
+        };
+        for(float S:{-1.f,1.f})
+        {
+            trail({-30.55f,21.064f*S},{29.72f,21.064f*S},2.84f);
+            trail({-21.49f,0},{-21.49f,21.03f*S},2.16f);
+            trail({-21.5f,10.1f*S},{28.56f,10.1f*S},2.29f);
+            for(float X:{-12.58f,-2.31f,7.62f,17.42f,28.43f})
+                trail({X,S*9.71f},{X,S*21.39f},1.9f);
+            trail({-14.2f,5.28f*S},{-21.49f,10.1f*S},2.02f);
+            trail({-14.2f,5.28f*S},{-5.6f,9.8f*S},1.64f);
+        }
+        trail({-29.908f,-20.89f},{-29.908f,20.89f},2.54f);
+        trail({-30.f,0},{-4.08f,0},3.12f);
+        trail({-18.96f,-7.94f},{-18.96f,7.94f},1.96f);
+        for(int I=0;I<Places;++I)
+        {
+            const auto& F=frame(I);
+            const float Y=I<Count?DoorY:0.f;
+            const auto A=F.world(I<Count?2.95f:2.2f,Y);
+            trail(A,F.world(4.47f,Y),1.75f);
+        }
+        auto path=[&](float X,float Y)
+        {
+            float Depth=-2.f,Rut=0.f;
+            for(const auto& Road:Routes)
+            {
+                const float Dx=X-Road.a.x,Dy=Y-Road.a.y;
+                const float U=FMath::Clamp((Dx*Road.d.x+Dy*Road.d.y)*Road.inv,0.f,1.f);
+                const float D2=FMath::Square(Dx-U*Road.d.x)+FMath::Square(Dy-U*Road.d.y);
+                if(D2>FMath::Square(Road.w+1.2f))continue;
+                const float Dist=FMath::Sqrt(D2);
+                Depth=FMath::Max(Depth,Road.w-Dist);
+                if(Road.w>1.f)
+                    Rut=FMath::Max(Rut,1.f-FMath::SmoothStep(.04f,.32f,FMath::Abs(Dist-.47f*Road.w)));
+            }
+            return FVector2f(Depth,Rut);
+        };
+        FRandomStream Dye(int32(Seed^0x3d91b215u));
+        constexpr int32 Columns=251,Rows=211;
+        FCorner Prev[Columns],Current[Columns];
+        const auto Pale=FSoil::pigment(0xcfa576),Clay=FSoil::pigment(0x925b40);
+        const auto Earth=FSoil::pigment(0x5e4836),Moss=FSoil::pigment(0x65703e);
+        const auto Climate=Regions::biome(Seed);
+        auto distort=[](float X,float Y)
+        {
+            return .38f*FMath::Sin(X*1.84f+.97f*Y)+.26f*FMath::Sin(Y*4.11f-.73f*X)
+                +.28f*FMath::Cos(X*2.61f+Y*3.24f);
+        };
+        for(int32 J=0;J<Rows;++J)
+        {
+            for(int32 I=0;I<Columns;++I)
+            {
+                const float X=-37.f+.28f*I+Dye.FRandRange(-.071f,.071f);
+                const float Y=-29.4f+.28f*J+Dye.FRandRange(-.071f,.071f);
+                const float Wave=distort(X,Y),Fine=Dye.FRandRange(-.09f,.09f);
+                const auto Wear=path(X+.143f*Wave,Y-.198f*Wave);
+                const float Depth=Wear.X+Fine+Wave*.296f;
+                const float Inside=FMath::SmoothStep(-.31f,.29f,Depth);
+                const float Shine=FMath::Clamp(.37f+.27f*distort(X*.4f,Y*.6f)+Fine,0.f,1.f);
+                const FLinearColor Silt=FMath::Lerp(FMath::Lerp(Clay,Pale,Shine),Earth,.56f*Wear.Y);
+                const auto Margin=FMath::Lerp(Moss,Earth,FMath::Clamp(.5f+Wave*.38f,0.f,1.f));
+                const float Z=-.014f+Inside*(.043f-.011f*Wear.Y+.006f*Wave+.028f*Fine);
+                Current[I]={V(X,Y,Z),FMath::Lerp(Margin,Silt,Inside)};
+                if(I && J && FMath::Max(FMath::Max(Current[I].P.Z,Current[I-1].P.Z),
+                    FMath::Max(Prev[I].P.Z,Prev[I-1].P.Z))>0.)
+                {
+                    skin(B,ClayMark,Prev[I-1],Current[I-1],Current[I]);
+                    skin(B,ClayMark,Prev[I-1],Current[I],Prev[I]);
+                }
+                const bool WestYard=X< -5.6f || FMath::Abs(Y)>10.2f;
+                if(!WestYard || Depth<-.95f || FMath::Abs(X+13.f)<1.25f)continue;
+                if(Depth<-.05f && Dye.FRand()<.16f && !underRoof(X,Y,.39f))
+                {
+                    const bool Bloom=Dye.FRand()<.16f;
+                    Plants::patch(B,Dye,V(X,Y,-.005),Dye.FRandRange(.096f,.25f),Climate,Bloom,false);
+                }
+                else if(Depth>.12f && Dye.FRand()<.045f)
+                {
+                    const V At(X,Y,Z+.0035);
+                    const V D=direction(Dye.FRandRange(-3.14f,3.14f)),A=across(D);
+                    const bool Leaf=Dye.FRand()<.6f;
+                    const uint32 Hue=Leaf ? (I%3==0?0xa64723:0xd08026):0x775338;
+                    B.Quad(At-D*.064,At+A*.034,At+D*.071,At-A*.031,Hue);
+                    if(Leaf)B.Face(At-D*.064,At+A*.034,At+up(.012),0xe3ab46);
+                }
+                else if(Depth>-.21f && Depth<.18f && Dye.FRand()<.041f)
+                {
+                    cobble(B,Dye,V(X,Y,0),Dye.FRandRange(.047f,.123f),Dye.FRandRange(.03f,.056f),
+                        I%3?0x857468:0x685b4e);
+                }
+            }
+            for(int32 I=0;I<Columns;++I)Prev[I]=Current[I];
+        }
+    }
+
     inline void apply(Mesh& B,uint32 Seed)
     {
         const auto Climate=Regions::biome(Seed);

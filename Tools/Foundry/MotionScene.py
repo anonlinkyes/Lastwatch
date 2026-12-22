@@ -55,9 +55,9 @@ def _channels(action, path, group, matrices, moving=True):
     _keys(action, path+'location', group, locations, .00055)
 
 
-def bake(rig, poses, clip, duration, markers):
+def bake(rig, poses, clip, duration, markers, *, title='Mercy', translating=None):
     """Convert absolute rotation fields to parent-relative Blender keys."""
-    act = bpy.data.actions.new('Mercy / '+clip)
+    act = bpy.data.actions.new(title+' / '+clip)
     act['seconds'] = duration
     act.use_fake_user = True
     for i, name in markers.items():
@@ -70,7 +70,8 @@ def bake(rig, poses, clip, duration, markers):
         relative = [(p[b.parent.name].inverted() @ p[name] if b.parent else p[name])
                     for p in poses]
         mats = [rest_inv @ d @ rest for d in relative]
-        _channels(act, b.path_from_id()+'.', name, mats, name.startswith('forearm_'))
+        moving = name.startswith('forearm_') if translating is None else name in translating
+        _channels(act, b.path_from_id()+'.', name, mats, moving)
     if not rig.animation_data:
         rig.animation_data_create()
     return act

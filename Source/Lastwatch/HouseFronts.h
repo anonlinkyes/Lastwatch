@@ -1,6 +1,7 @@
 #pragma once
 #include "ArtTypes.h"
 #include <cmath>
+#include <cstddef>
 
 // The settlement uses the same reclaimed materials for building, repair
 // and the goods on the counters. The warmer two swatches are lamp glass.
@@ -12,6 +13,68 @@ namespace Watch::SurvivorArt::Salvage
     constexpr unsigned Slate = 0x47454a, Fieldstone = 0x786d63, Ash = 0xa1947e, Moss = 0x637043;
     constexpr unsigned Canvas = 0xb9a57e, Olive = 0x72744f, Petrol = 0x2b5d5c;
     constexpr unsigned Ochre = 0xb66e32, Brass = 0xce8e43, Wick = 0xffc04f, Glow = 0xffe298;
+
+    constexpr float Radians = .01745329251994f;
+
+    // Local X points out through the door. Rotate whole subassemblies so
+    // jambs, braces and the faces of weathered boards turn together.
+    inline void place(Brush& B, std::size_t First, float X, float Y, float Yaw, float Scale=1.f)
+    {
+        const float C=std::cos(Yaw*Radians), S=std::sin(Yaw*Radians);
+        for (auto I=First; I<B.pieces.size(); ++I)
+        {
+            auto& P=B.pieces[I];
+            const float A=P.x, D=P.y;
+            P.x=X+Scale*(A*C-D*S);
+            P.y=Y+Scale*(A*S+D*C);
+            P.z*=Scale;
+            P.sx*=Scale;
+            P.sy*=Scale;
+            P.sz*=Scale;
+            P.yaw+=Yaw;
+        }
+    }
+
+    inline void strut(Brush& B, float Ax,float Ay,float Az,float Bx,float By,float Bz,
+                      float Width,unsigned Paint)
+    {
+        const float X=Bx-Ax, Y=By-Ay, Z=Bz-Az;
+        const float XY=std::sqrt(X*X+Y*Y);
+        B.box((Ax+Bx)*.5f,(Ay+By)*.5f,(Az+Bz)*.5f,std::sqrt(XY*XY+Z*Z),
+              Width,Width,Paint,std::atan2(Y,X)/Radians,std::atan2(Z,XY)/Radians);
+    }
+
+    inline void hoop(Brush& B,float X,float Y,float Z,float Radius,float Gauge,unsigned Paint,int N)
+    {
+        const float Length=2.f*Radius*std::tan(180.f*Radians/N)+Gauge*.15f;
+        for (int I=0; I<N; ++I)
+        {
+            const float A=360.f*I/N;
+            B.box(X,Y+Radius*std::cos(A*Radians),Z-Radius*std::sin(A*Radians),
+                  Gauge,Gauge,Length,Paint,0,0,A);
+        }
+    }
+
+    inline void lamp(Brush& B,float X,float Y,float Z)
+    {
+        B.tube(X,Y,Z,.197f,.197f,.264f,Wick,0,0,0,true);
+        B.tube(X,Y,Z-.148f,.245f,.245f,.077f,Iron);
+        B.tube(X,Y,Z-.107f,.215f,.215f,.023f,Brass);
+        B.cone(X,Y,Z+.169f,.314f,.314f,.134f,Iron);
+        B.tube(X,Y,Z+.226f,.108f,.108f,.095f,Zinc);
+        B.tube(X,Y,Z+.318f,.026f,.026f,.159f,Iron);
+        for (int I=0; I<4; ++I)
+        {
+            const float A=I*90.f*Radians;
+            B.tube(X+.103f*std::cos(A),Y+.103f*std::sin(A),Z,.017f,.017f,.281f,Iron);
+        }
+    }
+
+    inline unsigned board(int I)
+    {
+        constexpr unsigned Boards[]={Fir,Oak,Greywood,Fir,Beam,Oak,Fir,Split,Greywood};
+        return Boards[I%9];
+    }
 
 namespace Fronts
 {

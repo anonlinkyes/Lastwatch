@@ -43,10 +43,10 @@ inline FAim Focus(const Watch::Match& World,const Watch::Enemy& E,const FTransfo
     }
     if (Target)
     {
-        const FVector At(Target->x*100.,Target->y*100.,Target->z*100.);
+        const FVector At(Target->x*100.,Target->y*100.,Target->feet()*100.);
         const FVector In=(At-Root.GetLocation()).GetSafeNormal2D();
         Out.Point=At-In*FMath::Min(25.,Best*42.)+
-            FVector(0,0,100.*(Target->eyeZ()-Target->z)*.72);
+            FVector(0,0,100.*(Target->eyeZ()-Target->feet())*.72);
         Out.bTarget=true;
         return Out;
     }

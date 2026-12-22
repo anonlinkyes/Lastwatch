@@ -8,6 +8,7 @@
 #include "../Source/Lastwatch/Private/Tests/FieldScenarios.h"
 #include "../Source/Lastwatch/Private/Tests/ContactScenarios.h"
 #include "../Source/Lastwatch/Private/Tests/ReliefScenarios.h"
+#include "../Source/Lastwatch/Private/Tests/MarketScenarios.h"
 #include <cstdio>
 #include "../Source/Lastwatch/CarryPace.h"
 
@@ -44,6 +45,9 @@ int main()
     };
     using namespace LastwatchTests;
     const Scenario Suite[] = {
+        {"MarketInteriors", MarketInteriors},
+        {"MarketBook", MarketBook},
+        {"MarketPeers", MarketPeers},
         {"CarryCadence", CarryCadence},
         {"Cooperation", Cooperation},
         {"Marksmanship", Marksmanship},

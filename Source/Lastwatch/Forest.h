@@ -428,15 +428,18 @@ inline void Forest(FCanvasMesh& B,bool WestStreet=false)
     using namespace Trees;
     // The closest trees stand between the gables. Keep lamps, the market,
     // watchtower and the open sightline through the arch free of foliage.
-    Hardwood(B,WestStreet ? -29.8f:-9.8f,.25f,8.1f,Maple,false,true);
+    Hardwood(B,WestStreet ? -42.f:-9.8f,.25f,8.1f,Maple,false,true);
     for (int32 Side : {-1,1})
     {
         const float S=float(Side);
-        Hardwood(B,WestStreet?-2.74f:-5.25f,Side>0?19.4f:14.54f*S,7.6f,Side<0?Aspen:Maple,true,true);
-        Hardwood(B,7.74f,14.33f*S,7.71f,Side<0?Birch:Maple,true,true);
-        Hardwood(B,17.29f,15.48f*S,Side>0?9.68f:7.6f,Side>0?Aspen:Maple,false,true);
-        Hardwood(B,28.98f,15.36f*S,Side<0?11.7f:8.6f,Side<0?Aspen:Maple,false,true);
-        Spruce(B,26.88f,14.56f*S,Side>0?10.12f:6.19f,2);
+        // The market ring and all alleys into it must stay clear. Keep
+        // the tree heights and species, with the trunks behind the rail.
+        Hardwood(B,WestStreet?-27.f:-5.25f,WestStreet ? S*32.6f : Side>0?19.4f:14.54f*S,
+                 7.6f,Side<0?Aspen:Maple,true,true);
+        Hardwood(B,WestStreet?-35.f:7.74f,(WestStreet ? 31.8f:14.33f)*S,7.71f,Side<0?Birch:Maple,true,true);
+        Hardwood(B,WestStreet?-15.6f:17.29f,(WestStreet ? 31.6f:15.48f)*S,Side>0?9.68f:7.6f,Side>0?Aspen:Maple,false,true);
+        Hardwood(B,WestStreet?34.7f:28.98f,(WestStreet ? 22.1f:15.36f)*S,Side<0?11.7f:8.6f,Side<0?Aspen:Maple,false,true);
+        Spruce(B,WestStreet?33.5f:26.88f,(WestStreet ? 25.4f:14.56f)*S,Side>0?10.12f:6.19f,2);
         Spruce(B,33.4f,14.76f*S,Side>0?8.44f:11.16f,2);
         Spruce(B,36.31f,13.47f*S,6.37f,2);
         Hardwood(B,39.54f,15.72f*S,8.72f,Birch,true,true);
@@ -448,14 +451,14 @@ inline void Forest(FCanvasMesh& B,bool WestStreet=false)
         {
             const float X=-17.4f+I*2.96f+B.Span(-.9f,.9f);
             const float Y=S*B.Span(24.5f,33.1f);
-            Spruce(B,X,Y+(WestStreet && X<30.f?S*5.f:0),B.Span(7.11f,16.4f),0);
+            Spruce(B,X,Y+(WestStreet && X<33.f?S*9.5f:0),B.Span(7.11f,16.4f),0);
         }
         for (int32 I=0; I<13; ++I)
         {
             const float X=-13.4f+I*5.63f+B.Span(-1.f,1.f);
             const float Y=S*B.Span(20.48f,23.65f);
             if (Side<0 && FMath::Abs(X-19.25f)<3.7f) continue;
-            const float Line=Y+(WestStreet && X<30.f ? 7.f*S:0.f);
+            const float Line=Y+(WestStreet && X<33.f ? 11.5f*S:0.f);
             if (I%3==0) Hardwood(B,X,Line,B.Span(7,12),I%2==0?Aspen:Maple,false,false);
             else Spruce(B,X,Line,B.Span(7.23f,13.74f),1);
         }
@@ -463,7 +466,7 @@ inline void Forest(FCanvasMesh& B,bool WestStreet=false)
         {
             const float X=31.f+I*3.82f;
             const float Y=S*B.Span(15.93f,19.8f);
-            Spruce(B,X,Y,B.Span(6.1f,12.8f),1);
+            Spruce(B,WestStreet && I==0 ? 33.4f:X,Y,B.Span(6.1f,12.8f),1);
         }
         for (int32 I=0; I<23; ++I)
         {
@@ -471,10 +474,12 @@ inline void Forest(FCanvasMesh& B,bool WestStreet=false)
             if (Side<0 && X>-.22f && X<8.f) continue;
             const float H=B.Span(.62f,1.51f);
             const float Y=S*(11.58f+H*.79f+B.Span(.1f,.45f));
-            Shrub(B,X,(Side>0 && X< -2.59f)?18.2f:Y,H,I%5==0?Maple:(I%7==0?Aspen:Hazel));
+            const float Line=WestStreet && X<32.f ? Y+S*18.7f :
+                (Side>0 && X< -2.59f)?18.2f:Y;
+            Shrub(B,X,Line,H,I%5==0?Maple:(I%7==0?Aspen:Hazel));
         }
     }
     for (int32 I=0; I<14; ++I)
-        Spruce(B,B.Span(-23,-17)-(WestStreet?13.f:0.f),-21.f+I*3.22f,B.Span(7,15),1);
+        Spruce(B,B.Span(-23,-17)-(WestStreet?24.f:0.f),-21.f+I*3.22f,B.Span(7,15),1);
 }
 }

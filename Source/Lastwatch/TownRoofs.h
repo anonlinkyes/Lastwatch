@@ -61,12 +61,16 @@ namespace Watch::TownRoofs
         for(int I=0;I<3;++I) B.box(2.818f+.065f*I,-1.596f,High+.078f,.044f,.211f,.269f,Sap,0,3);
         B.tube(3.007f,-1.597f,High-.162f,.354f,.346f,.218f,Char,0,0,90);
         B.tube(3.007f,-1.597f,High-.162f,.206f,.198f,.261f,Split,0,0,90);
-        B.box(3.012f,-1.597f,Ridge+.154f,.043f,.047f,1.742f,Sap);
+        // The valley granary has a projecting sign. Haul the sack above
+        // its top rail, keeping the top of the rope fixed in the pulley.
+        const float Lift=Province==Regions::Autumn ? .93f : 0.f;
+        const float Load=Ridge-1.096f+Lift;
+        B.box(3.012f,-1.597f,Ridge+.154f+.5f*Lift,.043f,.047f,1.742f-Lift,Sap);
         line(B,2.833f,-1.596f,High-.18f,2.809f,-2.383f,2.356f,.032f,.182f);
-        B.ball(3.015f,-1.598f,Ridge-1.096f,.516f,.607f,.755f,Canvas,0,2,7);
-        B.ball(3.031f,-1.552f,Ridge-.734f,.248f,.285f,.239f,Sap);
-        B.tube(3.015f,-1.577f,Ridge-.803f,.256f,.261f,.081f,Beam);
-        B.tube(3.014f,-1.596f,Ridge-1.163f,.532f,.613f,.109f,Rust,0,4,7);
+        B.ball(3.015f,-1.598f,Load,.516f,.607f,.755f,Canvas,0,2,7);
+        B.ball(3.031f,-1.552f,Load+.362f,.248f,.285f,.239f,Sap);
+        B.tube(3.015f,-1.577f,Load+.293f,.256f,.261f,.081f,Beam);
+        B.tube(3.014f,-1.596f,Load-.067f,.532f,.613f,.109f,Rust,0,4,7);
         // Fold the awning away from the hoist. Stitches cross the
         // ragged edge where two different sacks meet at the eave.
         for(int I=0;I<5;++I)

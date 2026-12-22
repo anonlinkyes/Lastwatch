@@ -277,7 +277,8 @@ inline void lock(Pen& G,Pen& Latch,const FFinish& F,int Id)
     stock(G,F,false);
     bevel(G,315,0,-7,120,82,77,10,Id==6?Dark:F.shade,Scale);
     G.block(344,0,28,58,45,11,Steel);
-    G.block(365,0,-48,77,63,18,Ink);
+    // Recess the hinge plate above the trigger opening.
+    G.block(380.5f,0,-43,46,63,18,Ink);
     G.block(419,0,-55,92,39,15,Steel);
     G.block(311,-41,-8,101,8,47,F.enamel);
     G.block(311,-46,-8,89,5,38,Id==6?Oak:F.shade);

@@ -91,7 +91,7 @@ struct Segment
 // Ground's optional height locates the drawn roadway in the caller's
 // coordinate system. Only sphere radius offsets the other silhouettes.
 inline Hit sweep(const Match& world,float x,float y,float z,float dx,float dy,float dz,
-                 float radius=0.f,float ground=0.f)
+                 float radius=0.f,float ground=0.f,bool includeLots=true)
 {
     if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(dx) ||
        !std::isfinite(dy) || !std::isfinite(dz) || !std::isfinite(ground) ||
@@ -106,6 +106,35 @@ inline Hit sweep(const Match& world,float x,float y,float z,float dx,float dy,fl
     const double x0=std::min(r.X,r.X+r.DX)-radius, x1=std::max(r.X,r.X+r.DX)+radius;
     const double y0=std::min(r.Y,r.Y+r.DY)-radius, y1=std::max(r.Y,r.Y+r.DY)+radius;
     const double low=std::min(r.Z,r.Z+r.DZ)-radius;
+    // Run in the same rotated local coordinates as the walking hull. The
+    // parameter along a segment is invariant under a uniform transform.
+    if(world.map.market() && low<4. && (x0<-19. || y0<-10.85 || y1>10.85))
+    {
+        // Brass has its own smaller fixture contacts within the enclosed
+        // shops. The open stalls, yard, road, gates and props stay shared.
+        for(int i=includeLots ? 0:Market::Count;i<Market::Places;++i)
+        {
+            const auto& f=Market::frame(i);
+            const double reach=4.64*f.scale;
+            if(f.x<x0-reach || f.x>x1+reach || f.y<y0-reach || f.y>y1+reach) continue;
+            const double lx=r.X-f.x,ly=r.Y-f.y;
+            Detail::Segment local{(lx*f.c+ly*f.s)/f.scale,(ly*f.c-lx*f.s)/f.scale,r.Z/f.scale,
+                (r.DX*f.c+r.DY*f.s)/f.scale,(r.DY*f.c-r.DX*f.s)/f.scale,r.DZ/f.scale,r.Radius/f.scale};
+            Market::blocks(i,[&](Market::Block b)
+            {
+                local.slab((b.x0+b.x1)*.5,(b.y0+b.y1)*.5,b.z0,(b.x1-b.x0)*.5,(b.y1-b.y0)*.5,
+                    b.z1,Material::Wood);
+            });
+            const auto h=local.Result;
+            if(h.hit()) r.accept(h.fraction,h.nx*f.c-h.ny*f.s,h.ny*f.c+h.nx*f.s,h.nz,h.material);
+        }
+        for(auto b:Market::Yards)
+            r.slab((b.x0+b.x1)*.5,(b.y0+b.y1)*.5,b.z0,(b.x1-b.x0)*.5,(b.y1-b.y0)*.5,
+                b.z1,b.role==Market::Role::Goods ? Material::Ground:Material::Wood);
+        for(auto o:Market::Street)
+            if(o.x>=x0-o.r && o.x<=x1+o.r && o.y>=y0-o.r && o.y<=y1+o.r)
+                r.post(o.x,o.y,0,o.r,o.h,o.r>1.f ? Material::Stone:Material::Wood);
+    }
     if(x0>32. || x1<-7. || y0>13. || y1<-13. || low>8.) return r.Result;
     const auto close=[&](double a,double b,double range)
     {
@@ -135,7 +164,7 @@ inline Hit sweep(const Match& world,float x,float y,float z,float dx,float dy,fl
     }
     if(!world.seed) return r.Result;
     if(close(3,4,1.)) r.slab(3,4,0,.98,.98,.259,Material::Ground);
-    if(close(-5.,11.42,1.6)) r.slab(-5.03,11.42,0,1.4,.12,1.04,Material::Wood);
+    if(!world.map.market() && close(-5.,11.42,1.6)) r.slab(-5.03,11.42,0,1.4,.12,1.04,Material::Wood);
     const auto well=Wild::Well;
     if(close(well.x,well.y,1.))
     {

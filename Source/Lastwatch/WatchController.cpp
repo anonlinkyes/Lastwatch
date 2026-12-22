@@ -296,6 +296,7 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
             Rifle.Grip*=CoverPose.offset(Rifle.Aim,(1.f-Rifle.Run)*(1.f-FMath::Min(1.f,Dip)));
     }
     else CoverPose={};
+    Rifle.PickBlend=0.f;
     if(!Local.weapon) PickTurn={};
     if(Local.weapon)
     {
@@ -303,6 +304,7 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
         const float Swing=Local.melee() ? Rifle.Swing : 0.f;
         const bool EquippedPick=Local.weapon==Watch::Reclaim::Tool;
         const float PickBlend=PickTurn.Update(DeltaTime,EquippedPick,EquippedPick && Match.pickReady(Slot),Swing,Delay);
+        Rifle.PickBlend=PickBlend;
         const auto Pose=Watch::ArsenalArt::pose(Local.weapon,Local.barrel,Rifle.Reload,
             Rifle.Action,Swing,Match.clock,Rifle.Grip,Delay,PickBlend,
             Watch::GunCycle::action(Local.weapon,Rifle.ShotAge),Rifle.ContactResponse(Local.impact,DeltaTime),

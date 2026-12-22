@@ -13,7 +13,7 @@ bool FWatchLeafAtlasTest::RunTest(const FString&)
 {
     namespace Leaf=Valley::Leaves;
     namespace Grove=Valley::Trees;
-    static_assert(Leaf::Bramble==15 && Valley::LayerCount==7);
+    static_assert(Leaf::Bramble==15 && Valley::Canopy==6 && Valley::CartTrack==7 && Valley::LayerCount==8);
     bool Complete=true,Finite=true,Anchored=true;
     auto Sample=[&](const Valley::FCanvasMesh& Mesh)
     {

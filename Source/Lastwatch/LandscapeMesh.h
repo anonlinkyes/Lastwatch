@@ -7,7 +7,7 @@ class UMaterialInstanceDynamic;
 
 namespace Valley
 {
-    enum ELayer : uint8 { Shale, Drift, Dune, Tide, Bark, Foliage, Canopy, LayerCount };
+    enum ELayer : uint8 { Shale, Drift, Dune, Tide, Bark, Foliage, Canopy, CartTrack, LayerCount };
     using FLayers = TArray<TObjectPtr<UMaterialInstanceDynamic>>;
 
     // Input in metres and sRGB. The procedural section stores linear vertex

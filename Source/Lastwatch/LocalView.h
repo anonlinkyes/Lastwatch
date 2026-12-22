@@ -16,7 +16,7 @@ namespace Watch::View
 
         static FPose Read(const Player& P)
         {
-            return {FVector(P.x*100.,P.y*100.,P.z*100.),P.crouch,P.active && P.hp>0};
+            return {FVector(P.x*100.,P.y*100.,P.feet()*100.),P.crouch,P.active && P.hp>0};
         }
         bool Continuous(const FPose& Next) const
         {

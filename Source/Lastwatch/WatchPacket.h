@@ -4,6 +4,7 @@
 #include "FerryLink.h"
 #include "LastBoot.h"
 #include "JoSong.h"
+#include "MarketLedger.h"
 #include "WillPenny.h"
 #include <cmath>
 #include <cstdint>
@@ -86,7 +87,10 @@ namespace Packet
 
         void transfer(Match& m)
         {
-            if (bits(0x0863, 2) != 0x0863) { good = false; return; }
+            // The market extension occupies the four spare bytes on the
+            // fullest outpost watch. Leave empty-ledger snapshots unchanged.
+            const auto tag=bits(m.marketBook ? 0x0864:0x0863,2);
+            if(tag!=0x0863 && tag!=0x0864) { good=false; return; }
             int phase = static_cast<int>(m.phase);
             number(phase, static_cast<int>(Phase::Lost));
             m.phase = static_cast<Phase>(phase);
@@ -336,7 +340,8 @@ namespace Packet
                     { good=false; return; }
                 }
                 else fixed(p.x, 256, -6, 31);
-                fixed(p.y, 256, -11, 11);
+                fixed(p.y,256,-Wild::sideLimit(seed),Wild::sideLimit(seed));
+                if(input && m.map.market()) p.floorZ=Market::support(p.x,p.y).ground;
                 fixed(p.yaw, 64, -180, 180);
                 fixed(p.pitch, 64, -85, 85);
                 fixed(p.hp, 256, 0, 100);
@@ -380,10 +385,11 @@ namespace Packet
                     if (p.creel.code || p.creel.rank) {good=false;return;}
                     number(p.talked,3);
                 }
-                number(p.notice,seed ? int(JoSong::ReceiveCoil):80);
+                number(p.notice,m.map.market() ? int(Market::Finished):seed ? int(JoSong::ReceiveCoil):80);
                 if((!seed && (p.boot || p.song)) ||
                     (JoSong::received(p.notice) && m.phase!=Phase::Night && m.phase!=Phase::Lost) ||
-                    (p.notice<JoSong::Question ? !LastBoot::validNote(p.boot,p.notice) : !JoSong::validNote(p)))
+                    (!Market::receipt(p.notice) &&
+                        (p.notice<JoSong::Question ? !LastBoot::validNote(p.boot,p.notice) : !JoSong::validNote(p))))
                 {good=false;return;}
                 // A recipient need not know the two schools. A sender may
                 // already have swapped, and notices can outlive a disconnect.
@@ -441,12 +447,18 @@ namespace Packet
                 e.crippled = (facing & 128u) != 0;
                 e.yaw = float(facing & 127u)*360.f/127.f-180.f;
                 fixed(e.x, 256, seed ? Wild::westLimit(seed) : 0.f, 40);
-                fixed(e.y, 256, seed ? -11.f : -6.f, seed ? 11.f : 6.f);
+                const float margin=seed ? Wild::sideLimit(seed):6.f;
+                fixed(e.y,256,-margin,margin);
                 fixed(e.hp, 8, 0, 2048);
                 timer(e.chill, 3.5f);
                 timer(e.burn, 3);
                 timer(e.flash, .15f);
                 timer(e.attack, 1.05f);
+            }
+            if(tag==0x0864)
+            {
+                m.marketBook=bits(m.marketBook,4);
+                if(!Wild::westStreet(seed) || !m.marketBook || (m.marketBook>>Market::Places)) {good=false;return;}
             }
             if(seed)
             {

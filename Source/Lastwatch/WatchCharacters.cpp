@@ -36,8 +36,22 @@ void AWatchScene::PosePeople(const Watch::Match& State,float DeltaSeconds)
         const auto Camp=RegionSeed==State.seed ? State.map.camp : Watch::Wild::layout(RegionSeed).camp;
         Watch::TownLife::sample(Work,Camp,RegionSeed!=0,State.choice,bTitle ? 0.f : State.night(),
                                 bTitle ? TitleSeconds : State.clock,Viewpoint,Cue);
+        namespace Shop=Watch::TownLife;
+        bool Skin[Shop::Workers]={};
+        for(int32 I=0;I<Shop::Workers;++I)
+        {
+            const int32 Anchor=Shop::first(I)+Shop::Legs;
+            if(!Work.Show[Anchor] || !CastMeshes.IsValidIndex(5+I) || !CastMeshes[5+I])continue;
+            KeepWork(I,5+I,Work.Poses[Anchor],bTitle ? TitleSeconds:State.clock,Cue.Speaker==I?Cue.Speech:0.f);
+            Skin[I]=true;
+        }
         for(const auto& Part:Townspeople)
-            if(Work.Show[Part.Joint]) Poses[Part.Slot].Add(Part.Rest*Work.Poses[Part.Joint]);
+        {
+            if(!Work.Show[Part.Joint])continue;
+            if(Part.Joint<Shop::FishSign && Skin[Part.Joint/Shop::Bones])continue;
+            if((Part.Joint==Shop::WillowThigh || Part.Joint==Shop::WillowShank) && Skin[Shop::Bram])continue;
+            Poses[Part.Slot].Add(Part.Rest*Work.Poses[Part.Joint]);
+        }
     }
     namespace Rig = Watch::Villager;
     for(int32 I=0; I<=Watch::PlayerCount; ++I)
@@ -51,7 +65,7 @@ void AWatchScene::PosePeople(const Watch::Match& State,float DeltaSeconds)
             Avatar.Charm.release();
             continue;
         }
-        const FVector Goal=bArmed ? FVector(100*P.x,100*P.y,100*P.z) : FVector(300,-400,0);
+        const FVector Goal=bArmed ? FVector(100*P.x,100*P.y,100*P.feet()) : FVector(300,-400,0);
         const FVector Old=Avatar.Position;
         const bool bSnap=!Avatar.bSeen || FVector::DistSquared(Old,Goal)>150.*150.;
         const float Yaw=bArmed ? P.yaw : 121.f;
@@ -83,9 +97,12 @@ void AWatchScene::PosePeople(const Watch::Match& State,float DeltaSeconds)
             Look,Joints,bArmed && P.aiming,bArmed && P.sprinting,bArmed ? P.hurt : 0.f,Variant,Cue);
         if(bArmed) Watch::TeamKit::pose(P,Avatar.Gait,State.clock,Joints);
         const FTransform Root(FRotator(0,Avatar.Yaw,0),Avatar.Position);
+        const bool bModel=AnimateDefender(I,bArmed?1+Variant:0,P,Root,bTitle?TitleSeconds:State.clock,
+            Travel,DeltaSeconds,Loading,Joints);
         for(auto& Bone:Joints) Bone*=Root;
         for(const auto& Part:People[bArmed?1+Variant:0])
         {
+            if(bModel && Part.Joint!=Rig::Muzzle)continue;
             if(Part.Joint==Rig::Muzzle && (Avatar.Gait.ShotAge>.065f || P.melee() || !P.armed())) continue;
             Poses[Part.Slot].Add(Part.Rest*Joints[Part.Joint]);
         }
@@ -129,7 +146,9 @@ void AWatchScene::DropFoe(int32 Index,const Watch::Match& State)
                 Old.Impulse=Old.Frame.InverseTransformVectorNoScale(At-Foot);
             }
         }
+        SaveLastPose(Index);
         Fallen.Add(Old);
+        Old.LastPose.Reset();
     }
     Old.Kind=INDEX_NONE;
     Old.Impulse=FVector::ZeroVector;
@@ -149,6 +168,7 @@ void AWatchScene::AnimateFalls(float DeltaSeconds)
             Fallen.RemoveAtSwap(I,1,EAllowShrinking::No);
             continue;
         }
+        if(AnimateRemains(I,FMath::SmoothStep(StartSink,End,Pose.Age)))continue;
         FTransform Bones[FoeMotion::JointCount];
         for(int32 J=0;J<FoeMotion::JointCount;++J) Bones[J]=Pose.Rest[J];
         FoeMotion::Fall(Pose.Age,Pose.Kind,Pose.Id,Bones,Pose.Impulse);

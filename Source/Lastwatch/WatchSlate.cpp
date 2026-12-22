@@ -541,10 +541,31 @@ void AWatchHUD::DrawSlate(AWatchController& PC, const UWatchParty& Party,
         const auto MapX = [&Match](float X)
         {
             const float West=Watch::Wild::westLimit(Match.seed);
-            if(X<-2.3f) return GX+FMath::Clamp((X-West)/(-2.3f-West),0.f,1.f)*MapW*.1f;
-            return GX+(X+6.f)*MapW/37.f;
+            return GX+FMath::Clamp((X-West)/(31.f-West),0.f,1.f)*MapW;
         };
-        const auto MapY = [](float Y){ return GY+(Y+11.f)*MapH/22.f; };
+        const auto MapY = [&Match](float Y)
+        {
+            const float HalfSpan=Match.map.sides();
+            return GY+FMath::Clamp((Y+HalfSpan)/(2.f*HalfSpan),0.f,1.f)*MapH;
+        };
+        if(Match.map.market())
+        {
+            // Stamp only services actually used by the party on a surveyed
+            // square. No other shop, relic or unexplored terrain leaks in.
+            for(int32 I=0;I<Watch::Market::Places;++I)
+            {
+                if(!(Match.marketBook & (1u<<I))) continue;
+                const auto Counter=Watch::Market::servicePoint(I);
+                const float X=MapX(Counter.x),Y=MapY(Counter.y);
+                const int32 Col=FMath::Clamp(int32((X-GX)/CellW),0,Kit::Columns-1);
+                const int32 Row=FMath::Clamp(int32((Y-GY)/CellH),0,Kit::Rows-1);
+                if(!(Device.visited&(std::uint64_t{1}<<(Row*Kit::Columns+Col))))continue;
+                const auto Stamp=I<Watch::Market::Count ? Gold:Sea;
+                Line(X-4,Y+3,X-4,Y-1,Stamp); Line(X-4,Y-1,X,Y-4,Stamp);
+                Line(X,Y-4,X+4,Y-1,Stamp); Line(X+4,Y-1,X+4,Y+3,Stamp);
+                Line(X-4,Y+3,X+4,Y+3,Stamp);
+            }
+        }
         const TCHAR* Labels[] = {TEXT("Beacon"), TEXT("Barricade A"), TEXT("Barricade B"), TEXT("Barricade C"),
             TEXT("Sunreed"), TEXT("Mira"), Away ? TEXT("Wagon stop"):TEXT("Village well"), TEXT("Roadside camp")};
         const float PX=MapX(FMath::Min(Local.x,Watch::Road::Finish)), PY=MapY(Local.y);

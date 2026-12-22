@@ -46,8 +46,9 @@ void AWatchScene::PosePip(const Watch::Match& State, float DeltaSeconds)
             Watch::Wild::pushOut(State.map,X,Y,.37f);
             P.X=X*100.; P.Y=Y*100.;
         }
-        P.X = FMath::Clamp(P.X, -551., 3044.);
-        P.Y = FMath::Clamp(P.Y, -1056., 1056.);
+        const bool Market=State.map.market();
+        P.X=FMath::Clamp(P.X,Market?100.*State.map.west+38.:-551.,3044.);
+        P.Y=FMath::Clamp(P.Y,Market?-100.*State.map.sides()+38.:-1056.,Market?100.*State.map.sides()-38.:1056.);
         return P;
     };
     if (bBonded)
@@ -58,7 +59,17 @@ void AWatchScene::PosePip(const Watch::Match& State, float DeltaSeconds)
         if (PipPartner != Slot || (Feet-PipAnchor).SizeSquared() > 16.*16.)
         {
             PipAnchor = Feet;
-            PipGoal = ClearSpot(Feet + FRotator(0,Partner.yaw,0).RotateVector(FVector(158,-128,0)));
+            PipGoal=ClearSpot(Feet+FRotator(0,Partner.yaw,0).RotateVector(FVector(158,-128,0)));
+            if(State.map.market() && Watch::Market::obstructed({Partner.x,Partner.y},
+                {float(PipGoal.X)*.01f,float(PipGoal.Y)*.01f},.15f))
+            {
+                // A shoulder offset can be on the far side of a shop
+                // partition. Choose the same room as the player instead.
+                const FVector Side=(PipPosition-Feet).GetSafeNormal2D();
+                PipGoal=ClearSpot(Feet+Side*63.);
+                if(Watch::Market::obstructed({Partner.x,Partner.y},
+                    {float(PipGoal.X)*.01f,float(PipGoal.Y)*.01f},.1f))PipGoal=ClearSpot(Feet);
+            }
         }
         for (int32 Lane=0; Lane<3; ++Lane)
         {
@@ -77,10 +88,12 @@ void AWatchScene::PosePip(const Watch::Match& State, float DeltaSeconds)
         }
     }
     PipPartner = bBonded ? Slot : INDEX_NONE;
-    if ((PipGoal-PipPosition).SizeSquared() > 900.*900.)
+    const double Warp=State.map.market() && PipPartner!=INDEX_NONE ? 3400.:900.;
+    if ((PipGoal-PipPosition).SizeSquared() > Warp*Warp)
     {
         PipPosition = PipGoal;
         PipGait = {};
+        PipTrail={};
     }
 
     // Choose a gap between barricades if the owner crossed to the far side.
@@ -94,6 +107,14 @@ void AWatchScene::PosePip(const Watch::Match& State, float DeltaSeconds)
         if (FMath::Abs(AtGate-Centre) >= 262.) continue;
         Waypoint = FVector(1000., Centre+(AtGate<Centre ? -296. : 296.), 3);
         break;
+    }
+
+    if(State.map.market() && bBonded)
+    {
+        const auto Via=Watch::Market::Route::guide(PipTrail,
+            {float(.01*PipPosition.X),float(.01*PipPosition.Y)},
+            {float(.01*Waypoint.X),float(.01*Waypoint.Y)},Dt);
+        Waypoint=FVector(100.*Via.x,100.*Via.y,3.);
     }
 
     // During daylight glance at a nearby visitor. At night keep watch
@@ -167,14 +188,19 @@ void AWatchScene::PosePip(const Watch::Match& State, float DeltaSeconds)
         const float Ready=1.f-.93f*(PipGait.Sit+PipGait.Lie);
         const float Forward=Gap>9.f ? 1.f-.94f*PipMotion::Ease(30.f,103.f,FMath::Abs(Difference)) : 1.f;
         const float Speed=FMath::Min3(672.f,Gap*6.f,PipGait.Speed+142.f)*Ready*Forward;
-        PipPosition=ClearSpot(Before+Offset.GetSafeNormal()*(Speed*Dt));
+        const FVector Stride=Offset.GetSafeNormal()*FMath::Min(Gap,Speed*Dt);
+        const int32 Steps=FMath::Max(1,FMath::CeilToInt(Stride.Size()*.07143));
+        for(int32 I=0;I<Steps;++I)PipPosition=ClearSpot(PipPosition+Stride/double(Steps));
     }
     const float Travel=float((PipPosition-Before).Size());
     const float Look=FMath::FindDeltaAngleDegrees(PipYaw,Gap>9.f ? Heading : Facing);
     FTransform Bones[Rig::Count];
     PipMotion::Update(PipGait,Dt,Time,Travel,bGuard,bBonded,Look,bNearby || Gap>9.f || bTurn,Bones,
                       FMath::FindDeltaAngleDegrees(OldYaw,PipYaw),bTrail);
-    const FTransform Floor(FRotator(0,PipYaw,0),FVector(PipPosition.X,PipPosition.Y,PipFloorHeight(PipPosition)));
+    const auto Ground=State.map.market()?Watch::Market::support(float(.01*PipPosition.X),float(.01*PipPosition.Y)).ground:0.f;
+    const auto FloorZ=FMath::Max(Ground*100.f,PipFloorHeight(PipPosition));
+    const FTransform Floor(FRotator(0,PipYaw,0),FVector(PipPosition.X,PipPosition.Y,FloorZ));
+    if(AnimateFox(Floor,Time,Travel,FMath::FindDeltaAngleDegrees(OldYaw,PipYaw),bBonded,State.fox.bell))return;
     for (FTransform& Bone : Bones) Bone=Bone*Floor;
     for (const FBodyPart& Part : PipParts)
         if (Part.Joint != Rig::Bell || State.fox.bell)

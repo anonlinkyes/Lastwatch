@@ -718,6 +718,120 @@ struct Sample {
         p.rough=mix(p.rough,.254f+.087f*(wheel-.5f)+.054f*chip,sat(fresh+.91f*score+.55f*strop));
         return p;
     }
+    // A twelve to sixteen centimetre patch. Shallow pits, freckles, small
+    // changes of undertone and broken skin lines. The complexion itself
+    // comes from the artist's palette on each face.
+    Ink weathered() const {
+        const float du=noise(u,v,6,7,54)-.5f,dv=noise(v,u,11,6,73)-.5f;
+        const float a=u+.016f*du+.0012f*wash, b=v+.011f*dv+.0012f*chip;
+        const Cell pores=cell(a,b,358,327,218);
+        const Cell patches=cell(u,v,36,42,237);
+        const float pits=ramp(.21f,.036f,pores.radius())*(.43f+.57f*pores.salt);
+        const float flakes=ramp(.098f,.012f,pores.seam())*ramp(.22f,.81f,chip);
+        const float dots=ramp(.85f,.966f,patches.tone)*ramp(.031f+.284f*patches.salt,.021f,
+            patches.radius()+.047f*(grain-.5f))*ramp(.36f,.62f,mist);
+        const float vein=noise(u+v+.012f*du,v,39,27,567);
+        const float fold=ramp(.71f,.9f,noise(a,b+u,18,343,49)+.058f*dust)*ramp(.27f,.8f,wash);
+        const float pigment=.779f+.087f*(wash-.5f)+.071f*(grain-.5f)+.061f*(chip-.5f)
+            +.041f*(dust-.5f)-.074f*fold-.21f*pits-.059f*flakes-.247f*dots;
+        return {pigment+.087f*du+.056f*(mist-.5f),pigment-.046f*du,
+            pigment-.084f*du+.065f*(vein-.5f),.62f+.186f*(mist-.5f)+.087f*fold,
+            .093f*grain+.12f*wash-.29f*pits-.075f*flakes-.126f*fold+.038f*dust};
+    }
+    // Broken herringbone. Every warp crosses two threads, then goes
+    // underneath two. Stagger the reversal at each selvage.
+    Ink twill() const {
+        float x=(u+.0023f*noise(u,v,17,11,751)+.00062f*wash)*448.f;
+        float y=(v+.0026f*noise(u,v,10,15,631)+.00078f*chip)*384.f;
+        const int i=int(std::floor(x)),j=int(std::floor(y));
+        const int k=i%28,zig=k<14?k:27-k;
+        const bool over=((j+zig)&3)<2;
+        const float warp=std::sqrt(sat(1.f-4.f*sq(fraction(x)-.5f)));
+        const float weft=std::sqrt(sat(1.f-4.f*sq(fraction(y)-.5f)));
+        const float nap=over?warp:weft,cross=over?weft:warp;
+        const float lift=nap*(.68f+.32f*cross);
+        const float d=over?noise(u,v,448,46,419):noise(u,v,61,384,451);
+        const float fibre=std::sin(tau*(3.f*(over?x:y)+.28f*grain));
+        const float scuff=ramp(.73f,.92f,tooth+.131f*chip+.076f*mist);
+        const float ink=.497f+.296f*lift+.094f*cross+.069f*fibre+.10f*(dust-.5f)
+            +.133f*(d-.5f)+.124f*(mist-.5f)+.147f*(wash-.5f)+scuff*.114f;
+        const float tint=over?.027f:-.024f;
+        return {ink+tint+.031f*scuff,ink,ink-tint,.91f-.19f*d+.048f*grain,
+                .497f*lift+.19f*cross+.073f*fibre+.155f*grain+.28f*tooth+.227f*scuff};
+    }
+    // Crumbling lime render, applied in several passes, washed by the old
+    // river. Use broken fracture lines and a few exposed sand inclusions.
+    // Four and a half metres of river gravel trampled into muddy clay.
+    // Anchor the pebble field independently of road alignment. Wheel ruts
+    // come from the geometry and can cross these grains at any angle.
+    Ink cartRoad() const {
+        const float x=u+.0021f*(chip-.5f)+.0015f*(tooth-.5f);
+        const float y=v+.0023f*(tooth-.5f)+.0014f*(mist-.5f);
+        const Cell nodule=cell(x,y,55,62,1691);
+        const Cell sand=cell(x,y,235,267,1285);
+        const Cell silt=cell(u+.011f*(wash-.5f)+.003f*chip,v+.008f*(tooth-.5f),26,31,1063);
+        const float patch=ramp(.35f,.69f,mist*.44f+wash*.34f+tooth*.22f);
+        const float radius=nodule.radius()-.08f*(grain-.5f);
+        const float gravel=ramp(.23f,.12f,radius-.18f*nodule.tone)*ramp(.055f,.17f,nodule.seam())
+                          *ramp(.19f,.53f,nodule.salt+.19f*patch-.1f);
+        const float crumb=ramp(.35f,.09f,sand.radius()-.094f*(dust-.5f))*ramp(.43f,.79f,sand.tone);
+        const float fracture=ramp(.044f,.003f,silt.seam())*ramp(.53f,.76f,
+                            .37f*mist+.53f*silt.tone+.1f*wash)*(.6f+.4f*chip);
+        const float moss=ramp(.55f,.683f,.54f*mist+.17f*wash+.24f*chip+.05f*tooth)*(.48f+.52f*grain);
+        const float sink=ramp(.04f,.41f,radius)*ramp(.63f,.24f,radius)*ramp(.23f,.47f,nodule.salt);
+        const float dull=.416f+.149f*mist+.201f*wash+.118f*chip+.076f*grain+.06f*tooth+.051f*dust
+                          -.119f*sink-.212f*fracture;
+        const float shade=.62f*dull+.176f;
+        Ink k{dull*1.018f,dull*.989f,shade+.043f,
+            .62f+.23f*wash+.135f*grain-.19f*patch,
+            .38f*mist+.11f*tooth+.18f*wash+.21f*chip+.108f*grain+.058f*dust-.17f*fracture-.14f*sink};
+        k.stain(.39f,.59f,.32f,moss);
+        k.stain(.68f+.26f*sand.salt,.647f+.29f*sand.salt,.60f+.26f*sand.salt,crumb*.77f);
+        k.height+=.151f*crumb+.016f*moss;
+        const float value=.418f+.269f*nodule.tone+.23f*wash+.073f*dust;
+        const float cool=ramp(.38f,.71f,nodule.salt);
+        k.stain(value*(1.f-.09f*cool),value*(.91f+.09f*cool),value*(.86f+.23f*cool),gravel);
+        k.height+=gravel*(.396f-.49f*radius+.11f*chip+.118f*nodule.tone);
+        k.rough=mix(k.rough,.39f+.29f*chip,gravel);
+        return k;
+    }
+    Ink lime() const {
+        const float a=u+.019f*(wash-.5f)+.007f*tooth+.0017f*grain;
+        const float b=v+.018f*(chip-.5f)+.015f*(noise(u,v,12,17,699)-.5f);
+        const Cell slab=cell(a,b,7,9,511);
+        const Cell stones=cell(a,b,306,292,571);
+        const float shadow=ramp(.32f,.73f,chip);
+        const float seam=ramp(.019f,.001f,slab.seam())*ramp(.48f,.76f,mist+.18f*wash);
+        const float dry=noise(u+v,v+.016f*(mist-.5f),22,73,717);
+        const float plaster=.39f*mist+.22f*wash+.15f*tooth+.14f*chip+.1f*grain;
+        const float lost=ramp(.361f,.286f,plaster+.13f*(dry-.5f));
+        const float lime=ramp(.42f,.85f,grain+.11f*chip);
+        const float grit=ramp(.48f,.14f,stones.radius())*stones.salt;
+        const float line=ramp(.82f,.93f,noise(u,v-u+.002f*chip,14,314,116)+.1f*dry);
+        const float c=.738f+.51f*(plaster-.5f)+.101f*(dry-.5f)+.076f*(dust-.5f)+.092f*(lime-.42f)
+            +.117f*(grit-.38f)-.178f*lost-.094f*line-.337f*seam;
+        return {c+.048f*lost+.021f*shadow,c,c-.079f*lost-.06f*shadow,.85f+.11f*dry-.07f*lime,
+            .3f*dust+.37f*grit+1.33f*plaster+.28f*lime+.89f*wash-1.4f*lost-.26f*line-1.09f*seam};
+    }
+    // Old ferry enamel. Islands of bare metal beneath lifted paint,
+    // fine crazing, rust blooms and pale vertical mineral streaks.
+    Ink ferryPaint() const {
+        const float runoff=noise(u+.004f*mist,v,331,7,672);
+        const float streak=noise(u+.007f*wash,v,83,4,323);
+        const float t=.38f*mist+.28f*wash+.12f*chip+.11f*tooth+.07f*grain+.04f*runoff;
+        const float loss=ramp(.358f,.304f,t);
+        const float lifted=ramp(.067f,.0f,std::abs(t-.338f));
+        const Cell scale=cell(u+.008f*wash+.00082f*grain,v+.006f*chip,64,56,93);
+        const float craze=ramp(.063f,.016f,scale.seam())*ramp(.523f,.317f,t);
+        const float scrape=ramp(.78f,.91f,noise(u-v,v+.0012f*tooth,18,777,294)+.061f*grain);
+        const float salt=ramp(.65f,.89f,runoff+.22f*streak)*ramp(.36f,.77f,noise(u,v,25,17,129));
+        const float g=.724f+.52f*(t-.5f)+.11f*(dust-.5f)+.118f*salt+.189f*scrape
+            +.11f*lifted-.214f*craze-.11f*loss;
+        Ink out={g-.017f,g+.01f,g+.025f,.46f+.148f*chip+.171f*loss-.23f*scrape,
+            .122f*dust+.3f*grain+.37f*wash-.662f*loss+.384f*lifted-.46f*craze-.19f*scrape};
+        out.stain(.78f+.093f*grain,.46f+.186f*chip,.293f+.128f*grain,loss*.91f);
+        return out;
+    }
 };
 struct Pixel {byte b,g,r,a;};
 byte unit8(float f){return byte(sat(f)*255.f+.5f);}
@@ -786,7 +900,10 @@ void make(Path dest,int threads,int id){
         {"Husk",&Sample::husk,.65f},{"Brine",&Sample::drowned,.67f},
         {"Cinder",&Sample::cinder,.54f},
         {"Saddle",&Sample::saddle,.67f},{"Flint",&Sample::flint,.61f},
-        {"GuardHair",&Sample::guardHair,.76f}};
+        {"GuardHair",&Sample::guardHair,.76f},
+        {"WeatheredSkin",&Sample::weathered,.53f},{"Herringbone",&Sample::twill,.77f},
+        {"Limewash",&Sample::lime,.87f},{"FerryEnamel",&Sample::ferryPaint,.84f},
+        {"CartTrack",&Sample::cartRoad,.94f}};
     const Study job=all[id];
     std::vector<Pixel> color(N*N),normal(N*N);
     std::vector<float> h(N*N);
@@ -817,7 +934,22 @@ void make(Path dest,int threads,int id){
     std::cout<<job.name<<"  "<<N<<"x"<<N<<"  color/roughness + tangent normal ready"<<std::endl;
 }
 }
+namespace lab {
+#include "Letterpress.inl"
+}
 int main(int argc,char** argv){
+    if(argc==4 && std::string(argv[3])=="track"){
+        lab::make(argv[1],std::clamp(std::atoi(argv[2]),1,12),18);
+        return 0;
+    }
+    if(argc==4 && std::string(argv[3])=="signs"){
+        lab::press::make(argv[1],std::clamp(std::atoi(argv[2]),1,12));
+        return 0;
+    }
+    if(argc==4 && std::string(argv[3])=="mercy"){
+        for(int i=14;i<18;++i)lab::make(argv[1],std::clamp(std::atoi(argv[2]),1,12),i);
+        return 0;
+    }
     if(argc==4 && std::string(argv[3])=="sky"){
         lab::heavens(argv[1],std::clamp(std::atoi(argv[2]),1,12));
         return 0;

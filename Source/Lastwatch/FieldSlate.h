@@ -80,7 +80,10 @@ namespace Watch
         void visit(float x, float y, const Wild::Layout& map)
         {
             if (!has(Chart)) return;
-            const int index = cell(x, y);
+            // Mercy keeps the same 60 survey bits. Stretch the paper to the
+            // actual fence only here. Other biomes retain their old grid.
+            const int index = map.market() ?
+                cell(-6.f+(x-map.west)*37.f/(31.f-map.west),y*11.f/map.sides()):cell(x,y);
             if (index < 0) return;
             visited |= std::uint64_t{1} << index;
             // Mark only the cell underfoot. A landmark in reach is a separate

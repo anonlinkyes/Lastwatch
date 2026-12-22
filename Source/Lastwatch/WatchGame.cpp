@@ -3,6 +3,7 @@
 #include "FoxTraining.h"
 #include "LastBoot.h"
 #include "JoSong.h"
+#include "MarketLedger.h"
 #include "WillPenny.h"
 #include "Mercy.h"
 #include "LetterCache.h"
@@ -219,6 +220,7 @@ const char* rumor(int index)
 void Match::setValley(unsigned value)
 {
     seed = homeSeed = value;
+    marketBook=0;
     map = seed ? Wild::layout(seed) : Wild::Layout{};
 }
 
@@ -362,11 +364,29 @@ void Match::move(int slot, float dx, float dy)
             if (gates[lane] && std::abs(y-laneY(lane)) < 2.52f && std::abs(x-10) < .62f) return false;
         return true;
     };
-    float x = std::clamp(p.x + dx, Wild::westLimit(seed), 31.f), y = std::clamp(p.y + dy, -11.f, 11.f);
     const float oldX = p.x, oldY = p.y;
-    if (seed) Wild::pushOut(map,x,y);
-    if (clear(x,p.y)) p.x = x;
-    if (clear(p.x,y)) p.y = y;
+    const float sides=Wild::sideLimit(seed);
+    const bool market=map.market() && (Market::outer(oldX,oldY) || Market::outer(oldX+dx,oldY+dy));
+    // Bound travel in either local axis to less than a jamb thickness.
+    // The normal 60 Hz sprint takes one step, a long knock cannot tunnel.
+    const int steps=market ? int(std::clamp(std::ceil(std::max(std::abs(dx),std::abs(dy))/.15f),1.f,1024.f)):1;
+    if(market && std::max(std::abs(dx),std::abs(dy))>150.f) return;
+    for(int n=0;n<steps;++n)
+    {
+        float x = std::clamp(p.x+dx/steps,Wild::westLimit(seed),31.f);
+        float y = std::clamp(p.y+dy/steps,-sides,sides);
+        if(seed) Wild::pushOut(map,x,y);
+        if(clear(x,p.y)) p.x=x;
+        if(clear(p.x,y)) p.y=y;
+    }
+    if(market)
+    {
+        const auto ground=Market::support(p.x,p.y);
+        if(p.z>0) p.z=std::clamp(p.feet()-ground.ground,0.f,1.f);
+        p.floorZ=ground.ground;
+        if(p.z==0 && p.vertical<0) p.vertical=0;
+    }
+    else p.floorZ=0;
     if (!seed) return;
     if(p.creel.active() && !Creel::inReach(p.x,p.y,Creel::Slack)) stowRod(p);
     p.slate.visit(p.x,p.y,map);
@@ -621,6 +641,11 @@ void Match::use(int slot)
         return;
     }
     if (postNearby(slot)) { readPost(); return; }
+    if(const int market=Market::stall(*this,p); market>=0)
+    {
+        notify(p,Market::use(*this,p,market),7.f);
+        return;
+    }
     const int site = nearSite(slot);
     if (site < 0)
     {
@@ -1069,7 +1094,8 @@ namespace
             const float depth=index>=0 && m.seed ? Wild::burial(x,kind) : 0.f;
             if(depth>=2.65f && kind!=2) return;
             if(depth>=3.65f) return;
-            const float eye=originZ+depth;
+            const float floor=m.map.market() ? Market::support(x,y).ground:0.f;
+            const float eye=originZ+depth-floor;
             const float dx=p.x-x,dy=p.y-y;
             const float c=std::cos(facing*Degrees),s=std::sin(facing*Degrees);
             const auto sphere=[&](const Target& w)
@@ -1409,7 +1435,8 @@ void Match::swing(int slot)
         if(!Arsenal::inArc(gear,p.swingYaw,x-p.x,y-p.y) || Arsenal::blocked(p.x,p.y,x,y,gates)) return false;
         // Use a low cut: a wide swing still needs clear space between
         // the hilt and its target. Do not sweep through a stone well.
-        return !seed || !Collision::sweep(*this,p.x,p.y,p.z+.775f,x-p.x,y-p.y,-p.z,.035f).hit();
+        const float floor=map.market() ? Market::support(x,y).ground:0.f;
+        return !seed || !Collision::sweep(*this,p.x,p.y,p.feet()+.775f,x-p.x,y-p.y,floor-p.feet(),.035f).hit();
     };
     // Give a tool weight when the blade meets an intact gate, well or
     // beacon. This does not damage friendly structures or grant harvest.
@@ -1417,7 +1444,7 @@ void Match::swing(int slot)
     {
         if(!seed) return;
         const float Reach=gear.range;
-        const auto Hit=Collision::sweep(*this,p.x,p.y,p.z+.775f,
+        const auto Hit=Collision::sweep(*this,p.x,p.y,p.feet()+.775f,
             Reach*std::cos(p.swingYaw*Degrees),Reach*std::sin(p.swingYaw*Degrees),-p.z,.035f);
         if(!Hit.hit()) return;
         p.impact=1;
@@ -1790,12 +1817,22 @@ void Match::tick(float dt)
         }
         p.crouch = std::clamp(p.crouch + (p.duck ? 1.f : -1.f)*dt*6.4f,0.f,1.f);
         p.landing = std::max(0.f,p.landing-dt*10.f);
+        const auto support=map.market() ? Market::support(p.x,p.y):Market::Surface{};
+        p.floorZ=support.ground;
         if (p.z > 0 || p.vertical > 0)
         {
             constexpr float Gravity = 17.5f;
             p.z += dt*(p.vertical-.5f*Gravity*dt);
             p.vertical -= Gravity*dt;
-            if (p.z <= 0) { p.z = p.vertical = 0; p.landing = 1.f; noise(p,13.f); }
+            const float limit=std::max(.02f,support.headroom-1.82f+.57f*p.crouch);
+            if(p.z>limit) { p.z=limit; p.vertical=std::min(0.f,p.vertical); }
+            if (p.z <= 0)
+            {
+                const float load=std::clamp(-p.vertical/5.5f,.18f,1.f);
+                p.z = p.vertical = 0;
+                p.landing = load;
+                noise(p,5.f+8.f*load);
+            }
         }
         if (p.switching>0)
         {
@@ -1869,6 +1906,7 @@ void Match::dawn()
     pending = 0;
     spawnTimer = nightLeft = 0;
     hornUsed=false;
+    marketBook=0;
     grubs=false;
     crop=KitchenGarden::Empty;
     bait=0;
@@ -2118,17 +2156,20 @@ Hud Match::hud(int slot) const
     }
     else if(p.quest==2 && squared(p.x-CacheX,p.y-CacheY)<6.25f)
         h.prompt="E   Take the repeater and the axe";
+    if(const int market=Market::stall(*this,p); market>=0)
+        h.prompt=Market::label(*this,market);
     if (postNearby(slot)) h.prompt=MailRun::prompt(mail);
     if(canFish(slot))
     {
         if(p.creel.active()) h.prompt=std::string("E   ")+Creel::gauge(p.creel,fishing(slot)).action;
         else if(p.creel.code>=Creel::Held) h.prompt=p.creel.held() ? "Fish packed   /   Bait a full gate or keep for supper" : "Restock at dawn";
-        else h.prompt=grubs?"E   Cast with grubs   /   Longer bite":"E   Cast a line at the backwater";
+        else h.prompt=fishingBait()?"E   Cast with grubs   /   Longer bite":"E   Cast a line at the backwater";
     }
     if (recall) h.objective=p.outside() ? "The watch is calling you home." : "Hold for the patrol on the gorge road.";
     if (p.noticeTime > 0)
     {
-        if(yard(slot)) h.notice=Oilskin::describe(p.notice,p.coat);
+        if(Market::receipt(p.notice)) h.notice=Market::read(*this,p.notice);
+        else if(yard(slot)) h.notice=Oilskin::describe(p.notice,p.coat);
         else if(p.notice>=LastBoot::RackWord && p.notice<=LastBoot::SplintWord)
             h.notice=LastBoot::notice(p.notice,p.boot);
         else if(p.notice>=JoSong::Question && p.notice<=JoSong::ReceiveCoil)

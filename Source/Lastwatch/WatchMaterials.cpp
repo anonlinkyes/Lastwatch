@@ -44,6 +44,7 @@ void AWatchScene::WarmMaterials()
         Add(Paint,&FInstancedStaticMeshVertexFactory::StaticType,Shadow);
     }
     Add(CanopyPaint,&FLocalVertexFactory::StaticType,true);
+    Add(SignPaint,&FLocalVertexFactory::StaticType,false);
     Add(PowderPaint,&FLocalVertexFactory::StaticType,false);
     Add(FirePaint,&FLocalVertexFactory::StaticType,false);
     PrecacheMaterialPSOs(List,Warmup->Requests,Warmup->Events);
@@ -90,10 +91,18 @@ void AWatchScene::PrepareSurfaces()
         TEXT("Cinder_CR"),TEXT("Cinder_N"),
         TEXT("Saddle_CR"),TEXT("Saddle_N"),
         TEXT("Flint_CR"),TEXT("Flint_N"),
-        TEXT("GuardHair_CR"),TEXT("GuardHair_N")
+        TEXT("GuardHair_CR"),TEXT("GuardHair_N"),
+        TEXT("WeatheredSkin_CR"),TEXT("WeatheredSkin_N"),
+        TEXT("Herringbone_CR"),TEXT("Herringbone_N"),
+        TEXT("Limewash_CR"),TEXT("Limewash_N"),
+        TEXT("FerryEnamel_CR"),TEXT("FerryEnamel_N"),
+        TEXT("MercySigns_CR"),TEXT("MercySigns_N"),
+        TEXT("CartTrack_CR"),TEXT("CartTrack_N")
     };
     ConstructorHelpers::FObjectFinder<UMaterialInterface> SurfaceAsset(TEXT("/Game/Art/Morning/M_LivingValleyDusk.M_LivingValleyDusk"));
     ValleyPaint=SurfaceAsset.Object;
+    ConstructorHelpers::FObjectFinder<UMaterialInterface> Panels(TEXT("/Game/Art/Morning/M_Signpaint.M_Signpaint"));
+    SignPaint=Panels.Object;
     ConstructorHelpers::FObjectFinder<UMaterialInterface> Leaf(TEXT("/Game/Art/Morning/M_WatchCanopy.M_WatchCanopy"));
     ConstructorHelpers::FObjectFinder<UTexture2D> Atlas(TEXT("/Game/Art/Morning/T_Canopy.T_Canopy"));
     CanopyPaint=Leaf.Object;
@@ -111,7 +120,7 @@ void AWatchScene::PrepareValley()
     if(!ValleyLayers.IsEmpty()) return;
     // One shared instance per material family, even when the same plants
     // appear in a different set of road, hillside and orchard triangles.
-    constexpr int32 Family[] = {0,4,5,6,7,7,-1};
+    constexpr int32 Family[] = {0,4,5,6,7,7,-1,19};
     static_assert(UE_ARRAY_COUNT(Family)==Valley::LayerCount);
     for(int32 Id=0;Id<Valley::LayerCount;++Id)
     {
@@ -126,7 +135,8 @@ void AWatchScene::PrepareValley()
             Layer->SetTextureParameterValue(TEXT("Pigment"),Studies[First]);
             Layer->SetTextureParameterValue(TEXT("Relief"),Studies[First+1]);
         }
-        Layer->SetScalarParameterValue(TEXT("Surface"),float(Id));
+        // The cart track has its own maps, but it catches rain like shale.
+        Layer->SetScalarParameterValue(TEXT("Surface"),Id==Valley::CartTrack?0.f:float(Id));
     }
 }
 
@@ -152,7 +162,8 @@ void AWatchScene::ReportMaterials() const
 void AWatchScene::SetSurface(UMaterialInstanceDynamic* Material,uint32 Pigment,bool bBright,bool bEquipment)
 {
     const bool bWindow=Pigment==0xffe298 || Pigment==0xffc04f;
-    enum : int32 { Clay, Boards, Steel, Cloth, Snow, Sand };
+    enum : int32 { Clay, Boards, Steel, Cloth, Snow, Sand,
+        Saddle=11, Flint=12, Pelt=13, Skin=14, Twill=15, Lime=16, Enamel=17 };
     int32 Family=Cloth;
     float Surface=0, Strength=.38f, Repeat=.74f, Metal=0, SkinRough=.83f;
     switch(Pigment)
@@ -160,12 +171,31 @@ void AWatchScene::SetSurface(UMaterialInstanceDynamic* Material,uint32 Pigment,b
     case 0xd74518: case 0xf77321: case 0xffa548: case 0x542d30: case 0x231c28: case 0x953322:
     case 0xffedd1: case 0xe9b27f:
         Family=13; Surface=6; Strength=.78f; Repeat=1; SkinRough=.81f; break;
-    // A thin matte glaze on human skin. The warm shadow differs by one
-    // blue value from the bright metal rust assigned to salvaged gear.
+    // The physical UV scale on both the sleeves and faces is 16 cm.
+    // Pores and hair follow the skin, even on the moving lip and brow.
     case 0xda9369: case 0xb96c4d: case 0xbe7753: case 0x964834: case 0x995b40: case 0x714237:
-        Family=Clay; Surface=6; Strength=.071f; Repeat=.43f; SkinRough=.68f; break;
+    case 0xb16b51: case 0xe09c7b: case 0xa14b45: case 0x92533c: case 0xcb805d: case 0x824238:
+    case 0xa66449: case 0x70342f: case 0xa96045: case 0xd0886e: case 0x874139: case 0x8e503b:
+    case 0xc97a60: case 0x8f4544: case 0xbc7b58: case 0x8f4f3d: case 0xc58468: case 0x8e4540:
+    case 0x9c5c41: case 0x70382e: case 0xaf6b50: case 0x893b3f: case 0xa55d40: case 0xdb8a70: case 0x9e5346:
+        Family=Skin; Surface=6; Strength=.74f; Repeat=1.f; SkinRough=.63f; break;
+    case 0x40292a: case 0x84513c: case 0x472721: case 0x855638: case 0x2f2028: case 0x603636:
+    case 0x4d515b: case 0xc4beb0: case 0x251f28: case 0x58403d: case 0x565461: case 0xd2c6ac:
+    case 0x291e26: case 0x624144: case 0x844026: case 0xc87c45:
+        Family=Pelt; Surface=6; Strength=.67f; Repeat=.8f; SkinRough=.79f; break;
+    case 0xb73f2d: case 0x803726: case 0xeda23f: case 0x1d5e68: case 0x192f40: case 0xe49c38:
+    case 0x737b48: case 0x573932: case 0xc34432: case 0xad6336: case 0x633d2d: case 0x213048:
+    case 0x1c3447: case 0x224d59: case 0x31919a: case 0x1b6872: case 0x204159: case 0xe8ad46:
+    case 0xc94732: case 0x942f29: case 0xf6dcab: case 0x67734a: case 0x343e39: case 0x78432f:
+    case 0x2c4853: case 0x243a44: case 0x42636b: case 0x678081:
+        Family=Twill; Surface=5; Strength=.88f; Repeat=.41f; SkinRough=.86f; break;
+    case 0xd0ae82: case 0xc78863: case 0x97a58c: case 0xd1be97: case 0x8c9c99:
+        Family=Lime; Surface=1; Strength=.95f; Repeat=1.18f; SkinRough=.81f; break;
+    case 0x9e4434: case 0x236163: case 0xb37936: case 0x465963: case 0x4e7263:
+        Family=Enamel; Surface=1; Strength=.96f; Metal=.19f; Repeat=1.43f; break;
     // Moving skin uses local UVs so age lines stay fixed on the same
     // cheek during a turn. Both codes in a pair share an atlas.
+    case 0xf4b349: case 0x6ee6cf: case 0xbd635d:
     case 0x231c29: case 0xf4b34a:
     case 0x234456: case 0x2b6366: case 0x346d78: case 0x28747f: case 0x568d92: case 0xb1d3ca:
         Family=6; Surface=6; Strength=.14f; Repeat=1; SkinRough=.26f; break;
@@ -211,9 +241,18 @@ void AWatchScene::SetSurface(UMaterialInstanceDynamic* Material,uint32 Pigment,b
         {
         case 0x34211f: case 0x4b2b22: case 0x532c23: case 0x69402e:
         case 0x824934: case 0x9f6040: case 0x452821:
-            Family=11; Surface=6; Strength=.86f; SkinRough=.61f; Metal=0; Repeat=1.f; break;
+        case 0x754431: case 0x583326: case 0x3c2521: case 0x492c26: case 0x62392b: case 0x9c6444:
+        case 0x432822:
+            Family=Saddle; Surface=6; Strength=.96f; SkinRough=.58f; Metal=0; Repeat=.94f; break;
+        case 0xc0a77a: case 0xb5834a: case 0xd3a365: case 0x435053:
+        case 0x926c49: case 0xe8af60:
+            Family=Flint; Surface=4; Strength=.79f; SkinRough=.37f; Metal=.72f; Repeat=.81f; break;
+        case 0x376063: case 0x713e31: case 0xb5432d: case 0xdf7443:
+            Family=Enamel; Surface=4; Strength=.94f; SkinRough=.47f; Metal=.23f; Repeat=.75f; break;
+        case 0x716858: case 0xb3a082: case 0xe6ddbb:
+            Family=Twill; Surface=5; Strength=.94f; SkinRough=.83f; Repeat=.45f; break;
         case 0x151e25: case 0x303e48: case 0x536167: case 0x91a3a4: case 0xc0c6bb:
-            Family=12; Surface=4; Strength=.92f; SkinRough=.41f; Repeat=1.f;
+            Family=Flint; Surface=4; Strength=.92f; SkinRough=.41f; Repeat=.91f;
             Metal=Pigment==0x91a3a4 || Pigment==0xc0c6bb ? .74f : .63f; break;
         default: break;
         }

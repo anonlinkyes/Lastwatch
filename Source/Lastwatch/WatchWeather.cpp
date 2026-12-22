@@ -1,4 +1,5 @@
 #include "WatchWeather.h"
+#include "Valley.h"
 #include "LandscapeRegions.h"
 
 namespace Watch::Weather
@@ -182,6 +183,8 @@ struct FCloud
         const float Distance=float(FMath::Sqrt(D2));
         const float Facing=float(FVector::DotProduct(Delta,Forward)/Distance);
         if (Facing<.28f) return 0;
+        if (Wild::westStreet(W.Seed) && Market::underRoof(float(Pt.X*.01),float(Pt.Y*.01),float(Pt.Z*.01)))
+            return 0;
         // Thin out at the muzzle and in the centre of the aiming cone.
         const float Reticle=1.f-.79f*ramp(.975f,.9998f,Facing);
         return Reticle*ramp(.28f,.46f,Facing)*ramp(100,216,Distance)

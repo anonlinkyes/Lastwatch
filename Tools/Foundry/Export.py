@@ -143,18 +143,20 @@ def write_model(name, objects, bones, rays):
     print('FOUNDRY', name, len(vertices),'vertices',len(tris),'triangles',len(mats),'materials',len(bones),'bones')
 
 
-def write_poses(rig, bones, actions):
+def write_poses(rig, bones, actions, clips=None, prefix=''):
     scene = bpy.context.scene
     if rig.animation_data is None:
         rig.animation_data_create()
-    assert len(actions) >= len(CLIPS)
-    for name, span in CLIPS.items():
+    if clips is None:
+        clips = CLIPS
+    assert len(actions) >= len(clips)
+    for name, span in clips.items():
         action = actions[name]
         action.use_fake_user = True
         rig.animation_data.action = action
         if len(action.slots) == 1:
             rig.animation_data.action_slot = action.slots[0]
-        dst = OUT / (name+'.lwpose')
+        dst = OUT / (prefix+name+'.lwpose')
         peak = 0
         with dst.with_suffix('.tmp').open('wb') as f:
             header(f, bones)

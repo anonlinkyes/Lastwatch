@@ -1,4 +1,6 @@
 #include "WatchScene.h"
+#include "WatchCast.h"
+#include "TownMotion.h"
 #include "SixTicket.h"
 #include "BoreSmoke.h"
 #include "FoeContact.h"
@@ -565,6 +567,7 @@ void AWatchScene::LoadFoundry()
 #endif
     static ConstructorHelpers::FObjectFinder<USkeletalMesh> Skin(TEXT("/Game/Art/Foundry/SK_Mercy.SK_Mercy"));
     FoundryArms=Skin.Object;
+    LoadCast();
     for(const TCHAR* Key:{TEXT("Body"),TEXT("Pack"),TEXT("Bolt"),TEXT("Loop"),TEXT("Trigger")})
     {
         const FString Path=FString::Printf(TEXT("/Game/Art/Foundry/SM_Mercy%s.SM_Mercy%s"),Key,Key);
@@ -580,7 +583,7 @@ void AWatchScene::LoadFoundry()
     }
 }
 
-void AWatchScene::AnimateArms(UPoseableMeshComponent& Arms,const FRifleMotion& Motion)
+void AWatchScene::AnimateArms(UPoseableMeshComponent& Arms,const FRifleMotion& Motion,int32 Weapon)
 {
     // The simulation owns action time. Sample the authored fingers on the same
     // normalized clock that moves the cassette, including when interrupted.
@@ -590,7 +593,7 @@ void AWatchScene::AnimateArms(UPoseableMeshComponent& Arms,const FRifleMotion& M
     auto Sample=[&](int32 Index,float Phase,float Weight=1.f)
     {
         if(Weight<=.0001f)return;
-        const auto* Clip=FoundryActions[Index].Get();
+        const auto* Clip=Weapon ? WeaponActions[Watch::Cast::HandCount*Weapon+Index].Get():FoundryActions[Index].Get();
         const FAnimExtractContext Context(double(FMath::Clamp(Phase,0.f,1.f))*Clip->GetPlayLength());
         for(int32 I=0;I<Bones.Num();++I)
         {
@@ -607,16 +610,19 @@ void AWatchScene::AnimateArms(UPoseableMeshComponent& Arms,const FRifleMotion& M
             else Bones[I].BlendWith(Local,Weight);
         }
     };
-    if(Motion.Reload>0) Sample(1,Motion.Reload);
+    if(Motion.Reload>0 && !Watch::Arsenal::melee(Weapon)) Sample(1,Motion.Reload);
     else if(Motion.DrawPhase<1) Sample(7,Motion.DrawPhase);
     else if(Motion.InspectPhase>0) Sample(5,Motion.InspectPhase);
     else if(Motion.CastPhase>0) Sample(6,Motion.CastPhase);
     else
     {
-        if(Motion.ShotAge<.25f) Sample(2,Motion.ShotAge*4);
+        const float Duration=Weapon==1 ? .45f:.25f;
+        const bool Tool=Watch::Arsenal::melee(Weapon);
+        const bool Active=Tool ? Motion.Swing>0.f && Motion.Swing<1.f : Motion.ShotAge<Duration;
+        if(Active)Sample(2,Tool?Motion.Swing:Motion.ShotAge/Duration);
         else Sample(0,0);
-        Sample(4,Motion.Aim,Motion.ShotAge<.25f?Motion.Aim:float(Motion.Aim>.0001f));
-        Sample(3,Motion.Step/UE_TWO_PI,Motion.Run*(1.f-Motion.Aim));
+        Sample(4,Motion.Aim,Active?Motion.Aim:float(Motion.Aim>.0001f));
+        Sample(3,Motion.Step/UE_TWO_PI,Motion.Run*(1.f-Motion.Aim)*(Active?0.f:1.f));
     }
     Arms.MarkRefreshTransformDirty();
     Arms.RefreshBoneTransforms();
@@ -630,6 +636,9 @@ void AWatchScene::Assemble(FWeaponView& Rig,USceneComponent* Camera,int32 Weapon
     Rig.Parts=Code;
     Watch::Brush Parts[Art::Count],Tips,KnuckleArt,ThumbArt,TriggerArt,RightSleeveArt;
     const bool bMade=!Weapon && FoundryArms && FoundryRifle.Num()==5 && FoundryActions.Num()==8;
+    const int32 ActionId=Weapon*Watch::Cast::HandCount;
+    const bool bGloves=bMade || (Weapon>0 && FoundryArms && WeaponActions.IsValidIndex(ActionId)
+        && WeaponActions[ActionId]);
     if(bMade)
     {
         Art::caseSlot(Parts[Art::Fixed],0);
@@ -637,7 +646,17 @@ void AWatchScene::Assemble(FWeaponView& Rig,USceneComponent* Camera,int32 Weapon
         Watch::SalvageRifle::optic(Parts[Art::Fixed],(Code>>1)&1,Code>>2);
         Watch::SalvageRifle::FeedPlate::scaleMarks(Parts[Art::Pack]);
     }
-    else Art::make(Parts,Weapon,Code>>2,(Code>>1)&1,Code&1,&RightSleeveArt);
+    else
+    {
+        Art::make(Parts,Weapon,Code>>2,(Code>>1)&1,Code&1,&RightSleeveArt,!bGloves);
+        if(bGloves && Watch::Arsenal::melee(Weapon))
+        {
+            const auto S=Art::sockets(Weapon,Code>>2);
+            const FTransform Tool(S.primaryFrame,S.support);
+            Art::Workshop::place(Parts[Art::Fixed],0,Tool);
+            Art::Workshop::place(Parts[Art::Bolt],0,Tool);
+        }
+    }
     Watch::Brush Rounds[UE_ARRAY_COUNT(Rig.Cartridges)];
     if (bMade)
     {
@@ -657,7 +676,7 @@ void AWatchScene::Assemble(FWeaponView& Rig,USceneComponent* Camera,int32 Weapon
     else
     {
         Art::separate(Weapon,Parts[Art::Pack],Rounds);
-        Art::hands(Tips,KnuckleArt,ThumbArt,TriggerArt,Weapon);
+        if(!bGloves)Art::hands(Tips,KnuckleArt,ThumbArt,TriggerArt,Weapon);
     }
     Rig.Root=Build(Camera,Parts[Art::Fixed],FVector::ZeroVector,0.f,false);
     auto Piece=[&](const Watch::Brush& Detail)
@@ -697,6 +716,9 @@ void AWatchScene::Assemble(FWeaponView& Rig,USceneComponent* Camera,int32 Weapon
         Mount(Rig.Bolt.Get(),FoundryRifle[2],FVector::ZeroVector);
         Mount(Rig.Lever.Get(),FoundryRifle[3],FVector::ZeroVector);
         Rig.Shoe=Mount(Rig.Root.Get(),FoundryRifle[4],FVector::ZeroVector);
+    }
+    if(bGloves)
+    {
         auto* Hands=NewObject<UPoseableMeshComponent>(Camera->GetOwner());
         Hands->SetupAttachment(Rig.Root.Get());
         Hands->SetSkinnedAssetAndUpdate(FoundryArms);
@@ -720,7 +742,8 @@ void AWatchScene::Assemble(FWeaponView& Rig,USceneComponent* Camera,int32 Weapon
         }
         Hands->RegisterComponent();
         Rig.Arms=Hands;
-        UE_LOG(LogTemp,Display,TEXT("LASTWATCH FOUNDRY equipped bones=%d actions=%d"),Hands->GetNumBones(),FoundryActions.Num());
+        UE_LOG(LogTemp,Display,TEXT("LASTWATCH FOUNDRY equipped bones=%d actions=%d model=%d"),
+            Hands->GetNumBones(),Watch::Arsenal::melee(Weapon)?7:8,Weapon);
     }
     Rig.TicketHook.Reset();
     Rig.Ticket.Reset();
@@ -809,7 +832,15 @@ void AWatchScene::BindRifle(USceneComponent* Camera, const FRifleMotion& Motion,
     Equipped.Sleeve->SetRelativeTransform(Motion.Sleeve);
     if(auto* Hands=Equipped.Arms.Get())
     {
-        AnimateArms(*Hands,Motion);
+        AnimateArms(*Hands,Motion,Equipped.Id);
+        if(Equipped.Id==12)
+        {
+            const auto S=Watch::ArsenalArt::sockets(12,0);
+            // Rotate the handle through the fingers as the axe flips to
+            // the pick. Rotating the wrists along with it breaks both arms.
+            Hands->SetRelativeTransform(Watch::ArsenalArt::Mounts::localTurn(
+                FTransform(S.primaryFrame,S.support),FVector::ZeroVector,FRotator(0,0,-180.f*Motion.PickBlend)));
+        }
         const float Pull=1.f-FRifleMotion::Ease(.034f,.115f,Motion.ShotAge);
         if(Equipped.Shoe.IsValid())
             Equipped.Shoe->SetRelativeTransform(FRifleMotion::Around({32.3,16,-17.75},FRotator(-5*Pull,0,0)));
@@ -886,6 +917,11 @@ void AWatchScene::PrepareFoes()
         Watch::Brush Pieces[Watch::GateMotion::Count];
         Watch::GateMotion::make(Pieces,Lane);
         AddPieces(Pieces,Watch::GateMotion::Count,GateRails[Lane],false);
+    }
+    {
+        Watch::Brush Flags[Watch::TownMotion::Signs];
+        for(int32 I=0;I<Watch::TownMotion::Signs;++I)Watch::TownMotion::market(Flags[I],I);
+        AddPieces(Flags,Watch::TownMotion::Signs,Pennants,false);
     }
     for(int32 Kind=0; Kind<3; ++Kind)
     {
@@ -1010,6 +1046,14 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
     UpdateBreach(State.clock);
     PosePip(State,DeltaSeconds);
     PosePeople(State,DeltaSeconds);
+    if(Watch::Wild::westStreet(RegionSeed) && Viewpoint.X<5200.)
+    {
+        FTransform Hems[Watch::TownMotion::Signs];
+        for(int32 I=0;I<Watch::TownMotion::Signs;++I)
+            Hems[I]=Watch::TownMotion::marketPose(I,bTitle ? TitleSeconds : State.clock);
+        for(const auto& Part:Pennants)
+            Poses[Part.Slot].Add(Part.Rest*Hems[Part.Joint]);
+    }
     PoseSignal(State);
     PoseCreel(State);
     PoseYard(State);
@@ -1059,7 +1103,8 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
         const float Yaw=Distance>.75 || Pose.Kind!=Kind ? Enemy.yaw :
             Previous+FMath::FindDeltaAngleDegrees(Previous,Enemy.yaw)*(1.f-FMath::Exp(-29.f*DeltaSeconds));
         const float Depth=State.seed ? Watch::Wild::burial(Enemy.x,Kind) : 0.f;
-        const FTransform Root(FRotator(0,Yaw,0),FVector(Draw.X*100,Draw.Y*100,-Depth*100));
+        const float Floor=State.map.market() ? Watch::Market::support(float(Draw.X),float(Draw.Y)).ground:0.f;
+        const FTransform Root(FRotator(0,Yaw,0),FVector(Draw.X*100,Draw.Y*100,(Floor-Depth)*100));
         if(Depth>0.f && Depth<2.65f)
         {
             // A low ring of loose cobbles lifts just ahead of the crown.
@@ -1080,6 +1125,11 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
         FoeMotion::Update(Gaits[Index],Kind,DeltaSeconds,State.clock,Travel,
                            Enemy.attack,Enemy.flash,Enemy.crippled,Index,Bones,&Root,!State.seed || Enemy.engaged,
                            FoeMotion::Focus(State,Enemy,Root));
+        // Preserve the complete fallback pose for a later procedural fall.
+        // Sampling the skin replaces only the effect anchors in Bones.
+        for(int32 Joint=0;Joint<FoeMotion::JointCount;++Joint) Pose.Rest[Joint]=Bones[Joint];
+        const bool bSkin=AnimateHunter(Index,Kind,Root,State.clock,Travel,DeltaSeconds,Depth,
+            !State.seed || Enemy.engaged,Bones);
         float OrraCm=0.f;
         if(!bTitle)
         {
@@ -1106,13 +1156,10 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
         Pose.Kind=Kind;
         Pose.Id=Index;
         Pose.Frame=Root;
-        for(int32 Joint=0;Joint<FoeMotion::JointCount;++Joint)
-        {
-            Pose.Rest[Joint]=Bones[Joint];
-            Bones[Joint]*=Root;
-        }
-        for (const FBodyPart& Part : Bodies[Kind])
-            Poses[Part.Slot].Add(Part.Rest * Bones[Part.Joint]);
+        for(auto& Bone:Bones) Bone*=Root;
+        if(!bSkin)
+            for (const FBodyPart& Part : Bodies[Kind])
+                Poses[Part.Slot].Add(Part.Rest * Bones[Part.Joint]);
 
         if(Enemy.burn>0.f || Enemy.chill>0.f)
             Watch::MagicArt::affliction([this](int32 Swatch,const FTransform& T)
@@ -1121,6 +1168,7 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
     }
 
     AnimateFalls(DeltaSeconds);
+    HideCast();
     for (int32 I = 0; I < Poses.Num(); ++I)
     {
         auto* Mesh = MovingMeshes[I].Get();
@@ -1343,6 +1391,7 @@ void AWatchScene::LocalFeedback(const Watch::Match& Match, int32 Slot, const FVe
         for(auto& Position:DrawPositions) Position=FVector2D(1000,0);
         for(auto& Defender:Defenders) Defender.bSeen=false;
         PipPartner=INDEX_NONE;
+        PipTrail={};
         Flash->SetVisibility(false,true);
         Tracer->SetVisibility(false,true);
         ShotLight->SetIntensity(0.f);

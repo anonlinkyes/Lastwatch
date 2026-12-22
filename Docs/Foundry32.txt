@@ -1,0 +1,40 @@
+LASTWATCH    /    0.4.32    /    The flood register    /    Windows x64
+
+1. Right-click the ZIP and choose Extract All. Select a short writable
+   folder. Keep all files and folders together.
+2. Open Windows and double-click Lastwatch.exe beside the Engine and
+   Lastwatch folders. Always run the extracted game.
+3. Choose New Game > Town start (N, D), seed 1048. For the solo tutorial,
+   choose New Game > Begin story (N, S).
+
+For offline play, open PowerShell in the folder with this README and run
+.\Windows\Lastwatch.exe -NoSteam
+
+Try the market
+Walk down the new side streets in Mercy. Approach a workbench and press E.
+Some counters need supplies or an injured keeper. The watch shares one
+daily allotment. Look for a waterlogged letter in the post office.
+Find the other traces of the flood and visit the relic archive.
+
+Try the equipment
+Move with WASD. Hold Left Shift to sprint. Space jumps. Left Control
+crouches. Right-click to aim. Left-click to fire or swing. R reloads.
+Press I to inspect. Use Q or scroll to switch between two weapons. Press
+Escape for options and controls. Tab opens the field guide.
+
+Experimental Steam co-op
+Everyone needs this same build and a separate Steam account that is
+friends with the host. Close other copies and start Steam first.
+Steam may show Spacewar, the shared development App ID 480.
+Host chooses New Game > Host on Steam (N, H), then Copy join code (C).
+Privately send the entire LW4 code. It contains a Steam ID.
+Guests copy it and choose Join a Friend > Paste Code & Join (J, V).
+The host must stay in the game. Separate-PC play remains unverified.
+
+Requirements
+Windows 10 or 11 x64, DirectX 12 graphics with a current driver, keyboard
+and mouse. Allow 6 GB for extraction, local saves and the ZIP together.
+This unsigned development build includes the Microsoft x64 VC runtime
+installer at Windows\Engine\Extras\Redist\en-us\vc_redist.x64.exe for
+PCs missing that prerequisite. No Unreal Editor or Blender required.
+Keep security settings enabled.

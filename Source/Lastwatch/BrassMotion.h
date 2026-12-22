@@ -71,13 +71,25 @@ namespace Watch::CaseMotion
     struct Motion
     {
         static constexpr int32 Hz=120;
-        Sample pose;
-        FVector velocity=FVector::ZeroVector;
-        FQuat flat=FQuat::Identity;
-        double tumble=0., lastSound=-1.;
-        int32 ticks=-1, taps=0, supportMask=0;
-        bool sliding=false, flatten=false;
+        Sample pose, previous;
+        FVector velocity=FVector::ZeroVector, omega=FVector::ZeroVector;
+        double lastSound=-1.;
+        int32 ticks=-1, taps=0, supportMask=0, quiet=0;
+        bool sliding=false;
         Collision::Material support{};
+
+        // Give displays above 120 Hz two bracketing poses. An impact or
+        // support change must be seen immediately, without a second solve.
+        Sample display(double elapsed) const
+        {
+            if(ticks<1 || pose.settled || previous.settled || previous.bounces!=pose.bounces)
+                return pose;
+            const double alpha=FMath::Clamp(elapsed*Hz-ticks,0.,1.);
+            Sample sample=pose;
+            sample.location=FMath::Lerp(previous.location,pose.location,alpha);
+            sample.rotation=FQuat::Slerp(previous.rotation,pose.rotation,alpha).GetNormalized();
+            return sample;
+        }
     };
 
     struct Case

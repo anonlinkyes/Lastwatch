@@ -43,18 +43,18 @@ MCP = Vector((49., 13.42, -20.30))
 # phase, metacarpal centre XYZ in cm, pronation, pitch, yaw in degrees
 RELOAD = (
     (0., 49., 13.42, -20.30, 0., 0., 0.),
-    (.022, 49., 13.38, -20.87, -.8, -1., .4),
-    (.066, 48.65, 12.87, -25., -5., -3., 2.8),
-    (.101, 44.86, 8.25, -26.42, -11., -1., 5.2),
-    (.144, 36.89, 2.82, -23.67, -24., 4.4, 3.3),
-    (.177, 35.08, 4.34, -21.33, -32.5, 1.3, -.9),
-    (.207, 35.2, 6.35, -20.45, -30.5, 0., 0.),
-    (.658, 35.2, 6.35, -20.45, -30.5, 0., 0.),
-    (.701, 35.45, 5.54, -20.93, -29.6, -.85, 1.8),
-    (.743, 36.09, 2.19, -22.19, -23.8, -2.2, 4.8),
-    (.788, 39.26, 2.11, -23.64, -13., 2.1, 6.7),
-    (.826, 45.62, 6.92, -25.4, -4.6, 4.4, 3.2),
-    (.864, 49.44, 12.14, -24.74, -1.6, 1.9, -.1),
+    (.022, 49., 13.38, -21.18, .4, 1., -.8),
+    (.066, 48.65, 12.37, -25., 4., 4., -4.6),
+    (.101, 45.26, 7.25, -26.42, 14., 12., -14.2),
+    (.144, 40.79, 2.72, -21.8, 27., 41., -37.3),
+    (.177, 40.48, 4.34, -18.94, 41., 58., -56.),
+    (.207, 40.752, 6.533, -17.976, 46.181, 62.138, -61.662),
+    (.658, 40.752, 6.533, -17.976, 46.181, 62.138, -61.662),
+    (.701, 40.55, 4.34, -18.93, 43., 57., -56.8),
+    (.743, 40.09, 2.19, -22.19, 36., 44., -44.),
+    (.788, 40.26, 2.11, -23.64, 18., 19., -21.),
+    (.826, 45.62, 6.92, -25.4, -4.6, 10., -10.),
+    (.864, 49.44, 12.14, -24.74, -1.6, 1.9, -2.1),
     (.902, 49.42, 13.47, -22.31, .3, .6, -.7),
     (.951, 48.95, 13.43, -20.34, 0., -.1, -.1),
     (.995, 49., 13.42, -20.30, 0., 0., 0.),
@@ -170,12 +170,23 @@ def forearm(side, hand, prop, home, clip, t):
     if clip == 'Inspect':
         look = window(t, .06, .31, .71, .95)
         pole += Vector((1., -3.8 if left else 6.5, 3.1))*look
+        if not left:
+            pole += prop.to_3x3() @ Vector((0.,1.4,-1.6))*window(t,.093,.206,.296,.426)
     natural = wrist-elbow
     direction = (local-prop.inverted() @ pole).normalized()
     lead = (hand.to_quaternion() @ natural).normalized()
-    # Keep a highly turned grip from forcing the wrist into a kink.
-    angle = lead.angle(direction, 0.)
-    follow = max(.12, 1.-math.radians(44)/max(.0001, angle))
+    if left:
+        # The neutral wrist is already bent beneath the fore-end. Use the
+        # knuckle line, not the bind arm, to measure the true angle.
+        if clip != 'Reload':
+            direction = direction.slerp(lead, .12, lead)
+        lead = (hand.to_quaternion() @ (MCP-wrist)).normalized()
+        limit = 38.
+        if clip == 'Reload':
+            limit = 40.-21.*window(t, .037, .16, .689, .805)
+        follow = max(0., 1.-math.radians(limit)/max(.0001, lead.angle(direction, 0.)))
+    else:
+        follow = max(.12, 1.-math.radians(44.)/max(.0001, lead.angle(direction, 0.)))
     direction = direction.slerp(lead, follow, lead)
     q = natural.normalized().rotation_difference(direction)
     relative = q.inverted() @ hand.to_quaternion()
@@ -188,24 +199,26 @@ def forearm(side, hand, prop, home, clip, t):
         q = Quaternion().slerp(q, window(t, 0., .04, .95, 1.))
     if clip == 'Fire':
         q = Quaternion().slerp(q, 1.-ease(.34, .61, t))
+    if clip == 'Rest':
+        q = Quaternion()
     return pivot(wrist, q, local)
 
 
 # Finger flexion offsets at the proximal, middle and distal joint. The
-# loaded pads sit flat beneath the tray. The short finger carries the
-# heel. Index and thumb take up the load before the others close.
-CLASP = ((37.68, 46.55, 27.51), (37.82, 42.81, 30.70),
-         (38.12, 39.27, 31.35), (43.18, 46.63, 19.89))
-OPEN = ((-8., -31., -17.), (-7., -25.5, -14.), (-6., -20., -11.), (-5., -17., -9.))
+# index and middle fingers hook the far edge. The ring supports the
+# underside while the little finger curls free of the metalwork.
+CLASP = ((-1.78,33.22,20.09),(-5.65,45.82,26.17),
+         (17.,43.64,20.57),(41.,45.44,28.94))
+OPEN = ((-12., -41., -17.), (-7., -31.5, -14.), (-4., -14., -11.), (2., 2., -2.))
 
 
 def gesture(clip, t, digit):
     """Return opening, opposition, retention and index clearance."""
     lag = digit*.0044
     if clip == 'Reload':
-        leave = window(t, .002+lag, .062+lag, .087+lag, .158+lag)
-        return_arc = window(t, .706+lag, .803+lag, .858+lag, .96+lag)
-        load = window(t, .094+lag, .187+lag, .674+lag, .777+lag)
+        leave = window(t, .002+lag*1.6, .058+lag*1.6, .081+lag*1.5, .149+lag*1.7)
+        return_arc = window(t, .679+lag*2., .750+lag*3., .819+lag*2., .941+lag*2.)
+        load = window(t, .093+lag*1.6, .181+lag*1.66, .663+lag*1.6, .747+lag*3.)
         safe = window(t, .015, .109, .821, .976)
         return leave+return_arc, load, 0., safe
     if clip == 'Draw':
@@ -225,22 +238,29 @@ def gesture(clip, t, digit):
 
 
 def thumb_clasp(points):
-    # The pad bears against the painted outer plate. Solve the two shorter
-    # links to that point while keeping the bend outside the plate.
+    # Seat the thumb with the metacarpal opposed above the index. Solve
+    # both knuckles in the thumb plane while retaining distal flexion.
     palm = support('Reload', .211, {})
-    _, start, bend, tip = points
-    target = palm.inverted() @ Vector((34.73, 7.02, -14.12))
+    start, base, bend, tip = points
+    target = palm.inverted() @ Vector((35.50, 7.16, -14.15))
     n = (target-start).normalized()
-    pole = palm.to_quaternion().inverted() @ Vector((-.54, -1., .07))
+    pole = palm.to_quaternion().inverted() @ Vector((.2, -.37, 1.))
     radial = (pole-n*pole.dot(n)).normalized()
-    a, b, c = (bend-start).length, (tip-bend).length, (target-start).length
-    if not abs(a-b) <= c <= a+b:
-        raise ValueError('Thumb can no longer reach the outer tray')
-    d = (a*a+c*c-b*b)/(2*c)
-    joint = start+n*d+radial*math.sqrt(max(0., a*a-d*d))
-    qa = (bend-start).rotation_difference(joint-start)
-    qb = (tip-bend).rotation_difference(qa.inverted() @ (target-joint))
-    return Quaternion(), qa, qb
+    a, b, c = (base-start).length, (bend-base).length, (tip-bend).length
+    length = (target-start).length
+    reach = math.sqrt(b*b+c*c+2*b*c*math.cos(math.radians(24.)))
+    if not abs(a-reach) <= length <= a+reach:
+        raise ValueError(f'Thumb unreachable {length}/{a+reach}')
+    along = (a*a+length*length-reach*reach)/(2*length)
+    first = start+n*along+radial*math.sqrt(max(0., a*a-along*along))
+    out = (target-first).normalized()
+    across = (radial-out*out.dot(radial)).normalized()
+    d = (b*b+reach*reach-c*c)/(2*reach)
+    second = first+out*d+across*math.sqrt(max(0., b*b-d*d))
+    qa = (base-start).rotation_difference(first-start)
+    qb = (bend-base).rotation_difference(qa.inverted() @ (second-first))
+    qc = (tip-bend).rotation_difference((qa @ qb).inverted() @ (target-second))
+    return qa, qb, qc
 
 
 def chain(deltas, side, name, points, turns):
@@ -271,27 +291,43 @@ class Performance:
         # the thumb on the rail for the last fraction of the seat.
         if clip == 'Reload':
             load = window(t, .119, .206, .657, .742)
-            opened = (window(t, .001, .052, .111, .184)
-                      +window(t, .664, .749, .878, .968))
+            opened = (window(t, 0., .022, .104, .184)
+                      +window(t, .651, .749, .916, .975))
         if clip == 'Inspect':
             opened = .76*window(t, .17, .31, .433, .576)
-        slip = (-8.8*opened+1.1*pressure, -6.*opened, -4.*opened)
+        if clip == 'Draw':
+            opened = 1.-ease(.711, .854, t)
+        if clip == 'Cast':
+            opened = ease(.001, .062, t)
+        slip = (-10.8*opened, -6.*opened, -4.*opened)
         thumb = [turn(Z, a) @ Quaternion().slerp(q, load)
                  for a, q in zip(slip, self.clasp)]
         chain(m, 'l', 'thumb', left['thumb'], thumb)
         for d, name in enumerate(('index', 'middle', 'ring', 'pinky')):
             opened, load, pressure, _ = gesture(clip, t, d)
-            angles = [open_angle*opened+clasp_angle*load+tight*pressure
+            angles = [open_angle*opened+clasp_angle*load+tight*pressure*(.49 if d==0 else 1.)
                       for open_angle, clasp_angle, tight in zip(OPEN[d], CLASP[d], (.45, .48, .21))]
+            if clip == 'Reload':
+                # After the latch closes the fingertips unfurl in succession.
+                # The little finger trails the line of the index, then hooks
+                # under the stock as the hand swings back into its cradle.
+                fan = window(t,.028+d*.006,.076+d*.006,.107,.164)
+                fan += window(t, .684+d*.006, .741+d*.006, .829, .893)
+                angles[0] += (-.4, 4., 13., 23.)[d]*fan
+                angles[1] += (-3.5, 6., 17., 24.)[d]*fan
+                angles[2] += (1., 4., 9., 16.)[d]*fan
+                if d == 1:
+                    angles[0] -= 1.65*(window(t,.165,.195,.2,.208)+window(t,.658,.67,.69,.72))
             q = [turn(X, a) for a in angles]
-            q[0] = turn(Z, (-3.4, -1., 1.3, 3.7)[d]*opened) @ q[0]
+            q[0] = turn(Z, (-3.4, -1., 1.3, 3.7)[d]*opened+(.4,1.6,-.4,-.91)[d]*load) @ q[0]
             chain(m, 'l', name, left[name], q)
         # Keep the trigger finger out of the guard during a change of grip.
         fire = squeeze(clip, t)
-        q = [turn(Y, -7.2*safe) @ turn(Z, 12.4*safe), turn(Z, 8.8*safe-1.15*fire),
-             turn(Z, 24.*safe-2.65*fire)]
+        # Clear the underside sideways before sliding up against it.
+        q = [turn(Y, -7.2*ease(.4,.98,safe)) @ turn(Z, 12.4*safe), turn(Z, 8.8*safe-.99*fire),
+             turn(Z, 24.*safe-2.36*fire)]
         chain(m, 'r', 'index', right['index'], q)
-        for name, scale in (('thumb', .56), ('middle', 1.), ('ring', .84), ('pinky', .62)):
+        for name, scale in (('thumb', .56), ('middle', 1.), ('ring', .12), ('pinky', .62)):
             hold = scale*(pressure+.44*safe)
             q = [turn(Z, angle*hold) for angle in (-.27, -.41, -.18)]
             chain(m, 'r', name, right[name], q)

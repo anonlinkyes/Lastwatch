@@ -26,4 +26,4 @@ If the check finds a token, configure the filter, run `git add --renormalize -- 
 
 - Keep game-ready Unreal assets in `Content/Art` and the four score files in `Content/Music`. The [material notes](MorningMaterials.md) describe the generators. Texture packages can retain the import path on the originating PC. Regenerate from the scripts if you need to reimport a texture.
 - Keep `Binaries`, `Builds`, `DerivedDataCache`, `Intermediate`, `Saved`, generated TGA masters, log files, local captures and signing material out of commits. Check the size of new binary assets before committing. Large media revisions add to the clone size.
-- The [Windows playtest guide](FieldTrials04.txt) is for the separate packaged 0.4.28 build. A source checkout has the later [0.4.29 changes](AfterFieldTrials.md). Multiplayer participants need matching versions.
+- The [public playtest guide](Foundry31.txt) covers the separate 0.4.31 prerelease. See the [Foundry authoring notes](Foundry32.md) for working from this checkout and removing machine paths from regenerated art. Multiplayer participants need matching versions.

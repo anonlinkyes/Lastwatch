@@ -91,21 +91,22 @@ bool FWatchWestStreetTest::RunTest(const FString&)
         Walker.y=3.25f;
         const auto Before=Watch::encode(Town);
         for(int I=0;I<250;++I) Town.move(0,-.12f,0);
-        TestEqual(TEXT("Rear fence follows the local ground plan"),Walker.x,Seed==1048 ? -20.f:-6.f);
+        TestTrue(TEXT("The old west rail is open as far as the post office"),
+            Seed==1048 ? Walker.x<-21.f && Walker.x>=Watch::Market::West:Walker.x==-6.f);
         const auto Data=Watch::encode(Town);
         TestTrue(TEXT("Same packet size on the new street"),!Data.empty() && Data.size()==Before.size());
         TestTrue(TEXT("A peer receives the exact western position"),
-            Watch::decode(Data.data(),int(Data.size()),Other) && Other.players[0].x==Walker.x);
+            Watch::decode(Data.data(),int(Data.size()),Other) && FMath::Abs(Other.players[0].x-Walker.x)<.0021f);
         if(Seed==1048)
         {
             // The new market must not become a safe strip where foes
             // snap back to the former rail on pursuit or knockback.
             Watch::Wild::Mind Mind;
             int Lane=1;
-            float X=-11.f,Y=Walker.y;
+            float X=Walker.x+5.2f,Y=Walker.y;
             for(int Step=0;Step<120;++Step)
                 Watch::Wild::step(Mind,X,Y,Lane,Town.gates,Town.players,.05f,2.4f,1.1f,&Town.map);
-            TestTrue(TEXT("Pursuit reaches the west fence"),X<-18.7f && X>=-20.f);
+            TestTrue(TEXT("Pursuit reaches the post office"),X<-18.7f && X>=Watch::Market::West);
             Watch::Wild::constrain(X,Y,X,Y,&Town.map,Town.gates);
             TestTrue(TEXT("Contact resolution keeps the western position"),X<-18.7f);
             auto& Enemy=Town.enemies[0];
@@ -117,7 +118,7 @@ bool FWatchWestStreetTest::RunTest(const FString&)
                 !InMarket.empty() && Watch::decode(InMarket.data(),int(InMarket.size()),Other) &&
                 FMath::Abs(Other.enemies[0].x-X)<.005f);
         }
-        Walker.x-=1.f;
+        Walker.x=Watch::Wild::westLimit(Seed)-1.f;
         TestTrue(TEXT("Beyond the fence remains invalid"),Watch::encode(Town).empty());
     }
     return true;

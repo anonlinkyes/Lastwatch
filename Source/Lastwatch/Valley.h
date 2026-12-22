@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include "MarketRoute.h"
 
 // The map is rebuilt from the shared seed. Per-enemy attention and search
 // progress stay on the server. All coordinates and distances are in metres.
@@ -11,7 +12,8 @@ namespace Watch::Wild
 struct Point { float x = 0, y = 0; };
 inline constexpr Point Well{-2.6f, 5.4f};
 inline constexpr bool westStreet(unsigned seed) { return seed && (seed&3u)==0; }
-inline constexpr float WestEnd=-20.f;
+inline constexpr float WestEnd=Market::West;
+inline constexpr float sideLimit(unsigned seed) { return westStreet(seed) ? Market::BankEdge : 11.f; }
 inline constexpr float westLimit(unsigned seed) { return westStreet(seed) ? WestEnd : -6.f; }
 
 // Every seeded approach starts beyond 34.1 m. The three tracks cross a
@@ -29,6 +31,8 @@ struct Layout
 {
     Point relics[3], camp, decor[8], works[3];
     float west=-6.f;
+    bool market() const { return west==WestEnd; }
+    float sides() const { return market() ? Market::BankEdge : 11.f; }
 };
 
 namespace Detail
@@ -118,10 +122,11 @@ inline Layout layout(unsigned seed)
 inline void pushOut(const Layout& map, float& x, float& y, float radius = .32f)
 {
     x = std::clamp(x, map.west, 31.f);
-    y = std::clamp(y, -11.f, 11.f);
+    y = std::clamp(y, -map.sides(),map.sides());
     Detail::obstacles(map, [&](Point p, float size) { Detail::separate(x, y, p, size + radius); });
+    if(map.market()) Market::separate(x,y,radius);
     x = std::clamp(x, map.west, 31.f);
-    y = std::clamp(y, -11.f, 11.f);
+    y = std::clamp(y, -map.sides(),map.sides());
 }
 
 // Overhead boards leave a standing target visible. A crouching defender
@@ -139,6 +144,7 @@ inline bool concealed(Point from, Point to, float crouch, const int (&gates)[3],
             Detail::length2(from.x+frac*dx-p.x,from.y+frac*dy-p.y)<radius*radius;
     };
     if(crosses({0,0},.64f)) return true;
+    if(map.market() && Market::obstructed({from.x,from.y},{to.x,to.y})) return true;
     if(crouch<.72f) return false;
     if(crosses(map.camp,.92f) || crosses(Well,.85f)) return true;
     if((from.x<10.f)==(to.x<10.f)) return false;
@@ -158,7 +164,10 @@ inline void constrain(float& x,float& y,float prevX,float prevY,const Layout* ma
         Detail::separate(x,y,{3,-4},.66f);
     }
     x=std::clamp(x,map?map->west:0.f,40.f);
-    y=std::clamp(y,map?-11.f:-6.f,map?11.f:6.f);
+    const float edge=map ? map->sides() : 6.f;
+    if(map && map->market()) Market::separate(x,y);
+    x=std::clamp(x,map?map->west:0.f,40.f);
+    y=std::clamp(y,-edge,edge);
     const int lane=Detail::laneAt(y);
     const float road=Detail::road(lane);
     if(gates[lane]<=0 || std::abs(y-road)>=2.52f || std::abs(x-10.f)>=.91f) return;
@@ -172,6 +181,7 @@ struct Mind
     Point lead, verge, search;
     float memory = 0, strength = 0, flank = 0, scan = 0;
     bool roaming = false, searching = false;
+    Market::Route::Trail trail;
 };
 
 struct Decision
@@ -229,6 +239,9 @@ namespace Detail
             const float along = dx * ux + dy * uy, across = dx * uy - dy * ux;
             const float clearance = size + .34f;
             if (along <= 0 || along >= nearest || std::abs(across) >= clearance) return;
+            // Don't let a distant field prop pull a hunter off the line
+            // through a shop doorway or into a post on the opposite jamb.
+            if (map && map->market() && Market::outer(x,y) && along > clearance + .8f) return;
             nearest = along;
             const float range = std::sqrt(length2(dx, dy));
             const float s = std::copysign(std::min(1.f, clearance / range), across);
@@ -245,8 +258,10 @@ namespace Detail
         if (map) obstacles(*map, [&](Point p, float size) { separate(x, y, p, size + .32f); });
         separate(x, y, {0, 0}, 1.32f);
         separate(x, y, {3, -4}, .66f);
+        const float edge=map ? map->sides() : 11.f;
+        if(map && map->market()) Market::separate(x,y);
         x = std::clamp(x, map?map->west:-6.f, 40.f);
-        y = std::clamp(y, -11.f, 11.f);
+        y = std::clamp(y,-edge,edge);
     }
 }
 
@@ -284,6 +299,12 @@ inline Decision step(Mind& mind, float& x, float& y, int& lane, const int (&gate
         mind.lead = {players[seen].x, players[seen].y};
         mind.roaming = false;
         mind.memory = 2.4f;
+        // Seeing over a counter and walking through it are different.
+        // Remember only this sighting long enough to round the stall:
+        // otherwise each brief glimpse can reverse the same detour.
+        if (map && map->market() && Market::outer(mind.lead.x,mind.lead.y) &&
+            Market::obstructed({x,y},{mind.lead.x,mind.lead.y},Market::Radius))
+            mind.memory += std::min(4.f, std::sqrt(nearest)/std::max(.5f,speed));
         mind.strength = 0;
         mind.scan = 0;
     }
@@ -305,6 +326,10 @@ inline Decision step(Mind& mind, float& x, float& y, int& lane, const int (&gate
     const bool following = mind.memory > 0;
     const bool toCore = !following && !mind.roaming && !mind.searching;
     Point goal = following ? mind.lead : (mind.roaming ? mind.verge : (mind.searching ? mind.search : Point{}));
+    const bool market = map && map->market();
+    const Market::XY from{x,y}, intent{goal.x,goal.y};
+    const auto departure = market ? Market::Route::entrance(from) : from;
+    const auto arrival = market ? Market::Route::entrance(intent) : intent;
 
     // The four lamp piers leave three approach roads. Cross between them,
     // even if the sound came from a different side of the valley.
@@ -314,14 +339,15 @@ inline Decision step(Mind& mind, float& x, float& y, int& lane, const int (&gate
         goal = {x > 33.f || std::abs(y - Detail::road(lane)) > 1.4f ? 32.9f : 30.5f,
                 Detail::road(lane) + mind.flank};
     }
-    else if ((x >= 10.f && goal.x < 10.f) || (x < 10.f && goal.x >= 10.f))
+    else if ((departure.x >= 10.f) != (arrival.x >= 10.f))
     {
         // Choose an approach before reaching the defenses. A traveler leaving
         // the village must break through the same barricade from its back.
-        const float side = x < 10.f ? -1.f : 1.f;
-        const float gap = std::abs(x - 10.f);
+        const float side = departure.x < 10.f ? -1.f : 1.f;
+        const float gap = std::abs(departure.x - 10.f);
         if (gap > 1.15f && following)
-            lane = Detail::laneAt(y + (goal.y - y) * ((10.f - x) / (goal.x - x)));
+            lane = Detail::laneAt(departure.y + (arrival.y - departure.y) *
+                                   ((10.f - departure.x) / (arrival.x - departure.x)));
         if (gap <= 1.15f) lane = underfoot;
         const float gateY = Detail::road(lane);
         const bool aligned = gap <= 1.15f && std::abs(y - gateY) < 2.52f;
@@ -346,6 +372,11 @@ inline Decision step(Mind& mind, float& x, float& y, int& lane, const int (&gate
         return result;
     }
     const float oldX = x, oldY = y;
+    if (market)
+    {
+        const auto waypoint = Market::Route::guide(mind.trail,from,{goal.x,goal.y},dt);
+        goal = {waypoint.x,waypoint.y};
+    }
     Detail::walk(x, y, goal, dt * speed, map, toCore);
     result.yaw = Detail::bearing(x - oldX, y - oldY);
     return result;

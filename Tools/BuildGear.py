@@ -11,6 +11,14 @@ tools = ue.AssetToolsHelpers.get_asset_tools()
 names = ["T_" + finish + "_" + layer for finish in ("Saddle", "Flint") for layer in ("CR", "N")]
 if "-PeltOnly" in ue.SystemLibrary.get_command_line():
     names = ["T_GuardHair_CR", "T_GuardHair_N"]
+if "-MercyOnly" in ue.SystemLibrary.get_command_line():
+    base = os.path.join(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()), "Build", "ArtSource")
+    names = ["T_" + finish + "_" + layer for finish in
+             ("WeatheredSkin", "Herringbone", "Limewash", "FerryEnamel") for layer in ("CR", "N")]
+
+if "-CartTrack" in ue.SystemLibrary.get_command_line():
+    base = os.path.join(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()), "Build", "ArtSource")
+    names = ["T_CartTrack_CR", "T_CartTrack_N"]
 
 # Refuse a missing or truncated bake before touching any packages.
 for name in names:

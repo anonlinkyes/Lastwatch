@@ -349,8 +349,10 @@ inline void grip(Brush& B,Brush& Moving,const FSockets& S,bool Pistol)
         G.block(-4,21*Side,0,53,8,116,Oak,0,1);
     G.block(-7,-26,-5,31,5,83,Hide);
     G.block(0,0,-64,68,48,10,Pistol?Ink:Tarnish);
-    G.block(46,0,17,57,17,7,Steel,0,-4);
-    G.block(76,0,35,49,17,8,Steel,0,65);
+    // A low wire guard gives the wrapped index finger room to leave
+    // the trigger and flatten against the receiver during a reload.
+    G.block(46,0,12.2f,59.5f,16,5.6f,Steel,0,-4);
+    G.block(79.4f,0,35.5f,56.5f,16,6.4f,Steel,0,68);
     place(B,First,FTransform(S.primaryFrame,S.grip));
     Pen T{S.feed==EFeed::Break ? B : Moving};
     const float X=S.feed==EFeed::Break ? 321.f : float(S.pivot.X*10);

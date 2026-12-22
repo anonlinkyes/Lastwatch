@@ -417,7 +417,14 @@ namespace Watch::TownWorks
             }
             Detail::extensions(B,Site.Sign,Regions::biome(Seed));
             Detail::stock(B,Site.Sign,Regions::biome(Seed));
-            SurvivorArt::Salvage::place(B,First,Site.X,Site.Y,Site.Yaw,Site.Scale);
+            // Mercy moved the grain and post buildings when the west
+            // street opened. Their roof repairs and goods travel too.
+            if(Wild::westStreet(Seed) && Site.Sign<=Detail::Landing)
+            {
+                const auto& Actual=Market::Lots[int(Site.Sign)];
+                SurvivorArt::Salvage::place(B,First,Actual.X,Actual.Y,Actual.Yaw,Actual.Scale);
+            }
+            else SurvivorArt::Salvage::place(B,First,Site.X,Site.Y,Site.Yaw,Site.Scale);
         }
     }
 }
