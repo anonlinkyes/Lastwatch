@@ -4,6 +4,73 @@
 #include "PixelFormat.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Engine/InstancedStaticMesh.h"
+#include "LocalVertexFactory.h"
+#include "PSOPrecacheMaterial.h"
+#include "PSOPrecache.h"
+
+struct FWatchMaterialWarmup
+{
+    TArray<FMaterialPSOPrecacheRequestID> Requests;
+    FGraphEventArray Events;
+    double Start=FPlatformTime::Seconds();
+    bool bReported=false;
+};
+
+void AWatchScene::WarmMaterials()
+{
+    if(!IsComponentPSOPrecachingEnabled() || Warmup) return;
+    // Procedural surfaces have no cooked component to request their PSOs
+    // during PostLoad. Prime the actual vertex factories before first use.
+    Warmup=MakeShared<FWatchMaterialWarmup>();
+    FMaterialInterfacePSOPrecacheParamsList List;
+    auto Add=[&](UMaterialInterface* Material,const FVertexFactoryType* Factory,bool Shadow)
+    {
+        if(!Material) return;
+        auto& Entry=List.AddDefaulted_GetRef();
+        Entry.MaterialInterface=Material;
+        Entry.Priority=EPSOPrecachePriority::High;
+        Entry.VertexFactoryDataList.Emplace(Factory);
+        auto& Params=Entry.PSOPrecacheParams;
+        Params.SetMobility(EComponentMobility::Movable);
+        Params.bStaticLighting=false;
+        Params.bUsesIndirectLightingCache=false;
+        Params.bCastShadow=Shadow;
+        Params.bAnyMaterialHasWorldPositionOffset=Material->IsUsingWorldPositionOffset_Concurrent(GMaxRHIShaderPlatform);
+    };
+    for(bool Shadow : {false,true})
+    {
+        Add(ValleyPaint,&FLocalVertexFactory::StaticType,Shadow);
+        Add(Paint,&FInstancedStaticMeshVertexFactory::StaticType,Shadow);
+    }
+    Add(CanopyPaint,&FLocalVertexFactory::StaticType,true);
+    Add(PowderPaint,&FLocalVertexFactory::StaticType,false);
+    Add(FirePaint,&FLocalVertexFactory::StaticType,false);
+    PrecacheMaterialPSOs(List,Warmup->Requests,Warmup->Events);
+    UE_LOG(LogTemp,Display,TEXT("LASTWATCH PIPELINES queued variants=%d requests=%d events=%d"),
+        List.Num(),Warmup->Requests.Num(),Warmup->Events.Num());
+}
+
+void AWatchScene::CheckMaterials()
+{
+    if(!Warmup || Warmup->bReported) return;
+    for(const auto& Event:Warmup->Events)
+        if(Event.IsValid() && !Event->IsComplete()) return;
+    Warmup->Events.Reset();
+    Warmup->bReported=true;
+    UE_LOG(LogTemp,Display,TEXT("LASTWATCH PIPELINES complete after %.1f ms"),(FPlatformTime::Seconds()-Warmup->Start)*1000.);
+}
+
+void AWatchScene::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if(Warmup)
+    {
+        ReleasePSOPrecacheData(Warmup->Requests);
+        Warmup.Reset();
+    }
+    Terrain.Reset();
+    Super::EndPlay(Reason);
+}
 
 void AWatchScene::PrepareSurfaces()
 {

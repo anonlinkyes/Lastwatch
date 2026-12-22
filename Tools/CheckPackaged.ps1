@@ -6,6 +6,7 @@ param(
     [ValidateSet(1080,1440,2160)][int]$Height = 1080,
     [ValidateSet(0,60)][int]$FrameCap = 60,
     [switch]$Profile,
+    [switch]$Pacing,
     [switch]$ExpectCompanion,
     [switch]$ExpectParty,
     [switch]$NetworkOnly,
@@ -22,6 +23,9 @@ Write-Output "Logs in $logs"
 function Start-WatchProbe([string]$RoleName,[string[]]$Flags) {
     $file = Join-Path $logs "$RoleName.log"
     $commands = "t.MaxFPS $FrameCap,r.ScreenPercentage 100"
+    if ($RoleName -eq 'Pacing') {
+        $commands = 't.MaxFPS 0,r.VSync 0,r.ScreenPercentage 100,r.SecondaryScreenPercentage.GameViewport 100,r.DynamicRes.OperationMode 0'
+    }
     if ($RoleName -eq 'Solo' -and $Profile) { $commands += ',csvprofile frames=420' }
     $allFlags = $Flags + @('-NoSteam','-nosound','-nosplash','-NoStartupMovies','-unattended','-NoCrashDialog',
         '-NoLogTimes','-ForceLogFlush',"-ExecCmds=""$commands""","-abslog=""$file""")
@@ -50,6 +54,14 @@ try {
     if (!$NetworkOnly) {
         $startTime = Get-Date
         $width = [int]($Height * 16 / 9)
+        if ($Pacing) {
+            $study = Start-WatchProbe 'Pacing' @('-RenderOffScreen','-windowed',"-ResX=$width","-ResY=$Height",
+                '-ForceRes','-NoVSync','-WatchPacing','-corelimit=12')
+            $children += $study
+            Wait-WatchStage $study 'Pacing' 'LASTWATCH PACING PASS'
+            Confirm-WatchExit $study 'Pacing'
+            (Select-String -LiteralPath (Join-Path $logs 'Pacing.log') -Pattern 'LASTWATCH (PIPELINES|TRANSITION|TERRAIN ready|PACING)').Line
+        }
         $solo = Start-WatchProbe 'Solo' @('-RenderOffScreen','-windowed',"-ResX=$width","-ResY=$Height",'-ForceRes','-WatchControls')
         $children += $solo
         Wait-WatchStage $solo 'Solo' 'LASTWATCH CONTROLS PASS'

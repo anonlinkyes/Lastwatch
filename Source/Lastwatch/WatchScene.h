@@ -21,6 +21,7 @@ namespace Watch
     struct Player;
 }
 
+namespace Valley { struct FStream; }
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
@@ -48,6 +49,9 @@ public:
     void Opening(UCameraComponent* Camera,float Seconds);
     void CloseOpening();
     void ReportMaterials() const;
+    bool StageValley(unsigned Seed,bool Journey,bool Relief,float DeltaSeconds);
+    bool TerrainReady() const { return !Terrain; }
+    float TerrainFade() const { return ValleyOpacity; }
     // A keeper loaded at sunrise has no active fire, shot or prayer.
     void ResumeAtDawn() { FeedbackSeed=0; BrassShots=SeenShots=SeenCast=INDEX_NONE; }
     static void Dispose(USceneComponent* Group);
@@ -56,6 +60,7 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 #if WITH_DEV_AUTOMATION_TESTS
@@ -94,6 +99,8 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInterface> FirePaint;
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> FireLayers;
     unsigned RegionSeed = 0;
+    TSharedPtr<Valley::FStream> Terrain;
+    float ValleyOpacity=0;
     bool bRoad = false, bOutpost = false;
     UPROPERTY(Transient) TObjectPtr<USceneComponent> Landmark;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> RelaySites;
@@ -104,6 +111,9 @@ private:
     void BuildValley(unsigned Seed, bool bJourney, bool bRelief);
     void UpdateValley(const Watch::Match& State);
     void PrepareSurfaces();
+    void WarmMaterials();
+    void CheckMaterials();
+    TSharedPtr<struct FWatchMaterialWarmup> Warmup;
     void SetSurface(UMaterialInstanceDynamic* Material,uint32 Pigment,bool bBright,bool bEquipment);
     float ShotSpan = 0;
     int32 SeenCast = INDEX_NONE;

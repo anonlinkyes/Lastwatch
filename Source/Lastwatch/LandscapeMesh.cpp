@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "Async/Async.h"
 
 namespace Valley
 {
@@ -85,16 +86,20 @@ static ELayer Cover(uint32 Rgb,ESection Section)
     }
 }
 
-static void Upload(AActor* Owner,USceneComponent* Parent,const FLayers& Layers,const FCanvasMesh& Data,ESection Section)
+// Workers own only geometry. A page limits the cost of a single scene proxy
+// creation, even for a half-million vertices of canopy in one material.
+struct FPage
+{
+    FProcMeshSection Mesh;
+    ESection Group;
+    ELayer Layer;
+};
+constexpr int32 PageTriangles=12288;
+using FPages=TArray<FPage>;
+
+static void Prepare(FPages& Pages,const FCanvasMesh& Data,ESection Section)
 {
     if(Data.Positions.IsEmpty() || !ensure(Data.Swatches.Num()*3==Data.Positions.Num())) return;
-    UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Owner);
-    Mesh->SetupAttachment(Parent);
-    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Mesh->SetGenerateOverlapEvents(false);
-    Mesh->SetCanEverAffectNavigation(false);
-    Mesh->SetCastShadow(Section!=ESection::Ridge);
-    Mesh->SetBoundsScale(1.025f);
 
     // Group the triangles by surface once when loading the seed. A water
     // pixel therefore samples only water, regardless of the other biomes.
@@ -102,21 +107,24 @@ static void Upload(AActor* Owner,USceneComponent* Parent,const FLayers& Layers,c
     for(int32 I=0;I<Data.Swatches.Num();++I)
         Triangles[Cover(Data.Swatches[I],Section)].Add(I*3);
 
-    int32 Index=0;
     for(int32 Layer=0;Layer<LayerCount;++Layer)
     {
         if(Triangles[Layer].IsEmpty()) continue;
-        TArray<FVector> Positions,Normals;
-        TArray<FLinearColor> Colours;
-        TArray<int32> Indices;
-        TArray<FVector2D> Coord,Weight;
-        TArray<FProcMeshTangent> Tangents;
-        const int32 Count=Triangles[Layer].Num()*3;
-        Positions.Reserve(Count); Normals.Reserve(Count); Colours.Reserve(Count); Indices.Reserve(Count);
-        Coord.Reserve(Count); Weight.Reserve(Count); Tangents.Reserve(Count);
-
+        int32 Remaining=Triangles[Layer].Num();
+        FProcMeshSection* Output=nullptr;
         for(const int32 First:Triangles[Layer])
         {
+            if(!Output || Output->ProcIndexBuffer.Num()==PageTriangles*3)
+            {
+                auto& Page=Pages.AddDefaulted_GetRef();
+                Page.Layer=ELayer(Layer);
+                Page.Group=Section;
+                Output=&Page.Mesh;
+                const int32 Vertices=3*FMath::Min(Remaining,PageTriangles);
+                Output->ProcVertexBuffer.Reserve(Vertices);
+                Output->ProcIndexBuffer.Reserve(Vertices);
+            }
+            --Remaining;
             const FVector Normal=Data.Normals[First];
             const bool Herb=(Data.Swatches[First/3]&VergeFlora::Rooted)!=0;
             // On a steep face planar ground UVs become near-parallel,
@@ -140,10 +148,13 @@ static void Upload(AActor* Owner,USceneComponent* Parent,const FLayers& Layers,c
             for(int32 I=First;I<First+3;++I)
             {
                 const FVector Point=Data.Positions[I]*.01;
-                Indices.Add(Positions.Add(Data.Positions[I]));
+                Output->ProcIndexBuffer.Add(Output->ProcVertexBuffer.Num());
+                auto& Vertex=Output->ProcVertexBuffer.AddDefaulted_GetRef();
+                Vertex.Position=Data.Positions[I];
+                Output->SectionLocalBox+=Vertex.Position;
                 const FVector Corner=Data.Normals[I];
-                Normals.Add(Corner);
-                Colours.Add(Data.Colors[I]);
+                Vertex.Normal=Corner;
+                Vertex.Color=Data.Colors[I].ToFColor(false);
                 if (Cliff)
                 {
                     // The tangent follows a contour of constant texture V.
@@ -153,7 +164,7 @@ static void Upload(AActor* Owner,USceneComponent* Parent,const FLayers& Layers,c
                     const FVector Column=AxisIndex==0 ? FVector::RightVector : FVector::ForwardVector;
                     FVector Axis=FVector::CrossProduct(Row*.34-Column*.042,Corner);
                     if (!Axis.Normalize()) Axis=Along;
-                    Tangents.Emplace(Reverse ? -Axis : Axis,Reverse);
+                    Vertex.Tangent=FProcMeshTangent(Reverse ? -Axis : Axis,Reverse);
                 }
                 else if (Corner!=Normal)
                 {
@@ -161,9 +172,9 @@ static void Upload(AActor* Owner,USceneComponent* Parent,const FLayers& Layers,c
                     if (!Axis.Normalize())
                         Axis=FVector::CrossProduct(Corner,FMath::Abs(Corner.Z)<.87 ?
                             FVector::UpVector : FVector::ForwardVector).GetSafeNormal();
-                    Tangents.Emplace(Axis,false);
+                    Vertex.Tangent=FProcMeshTangent(Axis,false);
                 }
-                else Tangents.Emplace(Along,Layer==Bark);
+                else Vertex.Tangent=FProcMeshTangent(Along,Layer==Bark);
                 const bool Tree=Section==ESection::Orchard;
                 // The cutout atlas occupies UV0. UV1.y restores the wood
                 // wind phase so a tree still moves as one at its forks.
@@ -174,23 +185,20 @@ static void Upload(AActor* Owner,USceneComponent* Parent,const FLayers& Layers,c
                     FMath::Clamp((Point.Z-.013)*1.25,0.,.43);
                 const double Depth=Card ? (Tree ? Point.X*.69+Point.Y*.71 : Point.X) :
                     FMath::Clamp((-Point.Z-.30)*.8,0.,1.);
-                Weight.Add(FVector2D(Lean,Depth));
-                if (Card) Coord.Add(Data.UV[I]);
+                Vertex.UV1=FVector2D(Lean,Depth);
+                if (Card) Vertex.UV0=Data.UV[I];
                 else if (Cliff)
                 {
                     const double U=AxisIndex==0 ? Point.Y : Point.X;
                     const double V=AxisIndex==2 ? Point.Y : Point.Z;
-                    Coord.Add(FVector2D(.34*U+.042*V,.34*V-.042*U));
+                    Vertex.UV0=FVector2D(.34*U+.042*V,.34*V-.042*U);
                 }
-                else Coord.Add(VergeFlora::surfaceUV(ELayer(Layer),Tree,Point,Data.UV[I]));
+                else Vertex.UV0=VergeFlora::surfaceUV(ELayer(Layer),Tree,Point,Data.UV[I]);
             }
         }
-        Mesh->CreateMeshSection_LinearColor(Index,Positions,Indices,Normals,Coord,Weight,{},{},Colours,Tangents,false,false);
-        Mesh->SetMaterial(Index++,Layers[Layer]);
         UE_LOG(LogTemp,Display,TEXT("LASTWATCH SURFACE group=%d layer=%d triangles=%d"),
-            int32(Section),Layer,Count/3);
+            int32(Section),Layer,Triangles[Layer].Num());
     }
-    Mesh->RegisterComponent();
 }
 
 static void Stone(FCanvasMesh& Mesh, const FVector& Center, float Width, float Length,
@@ -294,9 +302,8 @@ static void VillageFloor(FCanvasMesh& Mesh,uint32 Seed)
     }
 }
 
-void Populate(AActor* Scene,USceneComponent* Parent,const FLayers& Layers,uint32 Seed,bool Journey)
+static FPages Generate(uint32 Seed,bool Journey)
 {
-    if (Layers.Num()!=LayerCount) return;
     FCanvasMesh Ridges,Verge,Pines;
     Verge.Random.Initialize(Seed ? int32(Seed):970015);
     if(Watch::Regions::biome(Seed)==Watch::Regions::Autumn)
@@ -308,8 +315,84 @@ void Populate(AActor* Scene,USceneComponent* Parent,const FLayers& Layers,uint32
     Watch::TownGround::upland(Verge,Seed);
     if(Journey) Watch::Road::ApplyTerrain(Verge,Pines,Seed);
     VergeFlora::town(Verge,Seed);
-    Upload(Scene,Parent,Layers,Ridges,ESection::Ridge);
-    Upload(Scene,Parent,Layers,Verge,ESection::Verge);
-    Upload(Scene,Parent,Layers,Pines,ESection::Orchard);
+    FPages Pages;
+    Prepare(Pages,Ridges,ESection::Ridge);
+    Prepare(Pages,Verge,ESection::Verge);
+    Prepare(Pages,Pines,ESection::Orchard);
+    return Pages;
+}
+
+struct FStream
+{
+    uint32 Wanted=0,Building=0;
+    bool bJourney=false,bBuildingRoad=false;
+    TFuture<FPages> Pending;
+    FPages Pages;
+    int32 Next=0;
+    double Start=0,Peak=0;
+
+    void Launch()
+    {
+        Building=Wanted;
+        bBuildingRoad=bJourney;
+        Pending=Async(EAsyncExecution::ThreadPool,[Seed=Building,Journey=bBuildingRoad]()
+        {
+            return Generate(Seed,Journey);
+        });
+    }
+};
+
+void Request(TSharedPtr<FStream>& Stream,uint32 Seed,bool Journey)
+{
+    check(IsInGameThread());
+    if(!Stream) Stream=MakeShared<FStream>();
+    Stream->Wanted=Seed;
+    Stream->bJourney=Journey;
+    Stream->Next=0;
+    Stream->Pages.Reset();
+    Stream->Start=FPlatformTime::Seconds();
+    Stream->Peak=0;
+    // Rapid seed changes coalesce behind one job. Never wait in the menu.
+    if(!Stream->Pending.IsValid()) Stream->Launch();
+}
+
+bool Advance(FStream& Stream,AActor* Scene,USceneComponent* Parent,const FLayers& Layers)
+{
+    check(IsInGameThread());
+    if(Stream.Pending.IsValid())
+    {
+        if(!Stream.Pending.IsReady()) return false;
+        auto Result=Stream.Pending.Consume();
+        if(Stream.Wanted!=Stream.Building || Stream.bJourney!=Stream.bBuildingRoad)
+        {
+            Stream.Launch();
+            return false;
+        }
+        Stream.Pages=MoveTemp(Result);
+    }
+    if(!ensure(Layers.Num()==LayerCount && !Stream.Pages.IsEmpty())) return false;
+    const double Begin=FPlatformTime::Seconds();
+    do
+    {
+        auto& Page=Stream.Pages[Stream.Next++];
+        auto* Mesh=NewObject<UProceduralMeshComponent>(Scene);
+        Mesh->SetupAttachment(Parent);
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Mesh->SetGenerateOverlapEvents(false);
+        Mesh->SetCanEverAffectNavigation(false);
+        Mesh->SetCastShadow(Page.Group!=ESection::Ridge);
+        Mesh->SetBoundsScale(1.025f);
+        Mesh->SetProcMeshSection(0,Page.Mesh);
+        Mesh->SetMaterial(0,Layers[Page.Layer]);
+        Mesh->RegisterComponent();
+        Page.Mesh.Reset();
+    }
+    while(Stream.Next<Stream.Pages.Num() && FPlatformTime::Seconds()-Begin<.002);
+    Stream.Peak=FMath::Max(Stream.Peak,FPlatformTime::Seconds()-Begin);
+    if(Stream.Next<Stream.Pages.Num()) return false;
+    UE_LOG(LogTemp,Display,TEXT("LASTWATCH TERRAIN ready seed=%u journey=%d pages=%d wallMs=%.2f peakUploadMs=%.2f"),
+        Stream.Wanted,int32(Stream.bJourney),Stream.Next,(FPlatformTime::Seconds()-Stream.Start)*1000.,Stream.Peak*1000.);
+    Stream.Pages.Reset();
+    return true;
 }
 }

@@ -44,6 +44,9 @@ namespace
 void AWatchController::MotionStudy()
 {
     if (!FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("NoSteam")) || Slot != 0) return;
+    // Frame one selects the seed. Do not start the input track behind the
+    // crossing, even on a machine where preparing the forest takes longer.
+    if(StudyFrame==1 && TerrainFade()>0.f) return;
     if (++StudyFrame == 1)
     {
         FApp::SetFixedDeltaTime(1./60.);

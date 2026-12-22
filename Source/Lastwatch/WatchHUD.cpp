@@ -383,6 +383,19 @@ void AWatchHUD::DrawHUD()
     auto* PC = Cast<AWatchController>(GetOwningPlayerController());
     const Watch::Match* Match = PC ? PC->ViewMatch() : nullptr;
     const UWatchParty* Party = GetGameInstance<UWatchParty>();
+    if(PC && Party && !Party->InStory() && PC->TerrainFade()>0)
+    {
+        const float Fade=PC->TerrainFade();
+        Block(0,0,W,H,FLinearColor(Ink.R,Ink.G,Ink.B,Fade));
+        if(!Party->InMenu())
+        {
+            const float Pulse=.5f+.5f*FMath::Cos(float(FMath::Fmod(FPlatformTime::Seconds(),2.))*UE_PI);
+            Diamond(Center,H*.5f-17.f,6.f+Pulse*3.f,FLinearColor(Amber.R,Amber.G,Amber.B,Fade));
+            Caption(TEXT("Following the bells"),Center,H*.5f+13.f,18,340,
+                FLinearColor(Parchment.R,Parchment.G,Parchment.B,Fade),true);
+            return;
+        }
+    }
     if (PC && Party && Party->InMenu())
     {
         const int32 Who=PC->GetSlot();

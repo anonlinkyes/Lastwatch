@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "WatchGame.h"
 #include "RifleMotion.h"
+#include "LocalView.h"
 #include "StockClearance.h"
 #include "ArsenalRig.h"
 #include "WatchMusic.h"
@@ -54,6 +55,7 @@ public:
     int32 GetSlot() const { return Slot; }
     void AssignSlot(int32 Index) { Slot = Index; }
     const Watch::Match* ViewMatch() const;
+    float TerrainFade() const;
     bool Aiming() const { return bSight; }
 
 private:
@@ -70,6 +72,7 @@ private:
     uint8 SeenTrigger = 0;
     float SendIn = 0.f;
     FRifleMotion Rifle;
+    Watch::View::FPeer PeerView;
     Watch::FStockClearance CoverPose;
     Watch::ArsenalArt::FPickTurn PickTurn;
     FWatchMusic Music;
@@ -144,6 +147,9 @@ private:
     friend struct FWatchPickupNet;
     FWatchPickupNet PickupNet;
     FWatchPerformance Performance;
+    TSharedPtr<struct FWatchPacingStudy> Pacing;
+    void DrivePacing();
+    void MeasurePacing(AWatchPawn& Body, const Watch::Player& Local, double ShowMs);
     int32 LastStage = INDEX_NONE;
     Watch::Match Bench;
     void StageBenchmark(AWatchPawn* Body,float DeltaSeconds);
