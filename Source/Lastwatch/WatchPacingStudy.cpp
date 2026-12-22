@@ -21,6 +21,9 @@ struct FWatchPacingStudy
     double LastX=0, LastTime=0, Distance=0, Largest=0, MaxShow=0, MaxFrame=0;
     float LastLoad=0;
     bool bRan=true, bAimed=false, bStowed=false, bDrawn=false;
+    bool bGuarded=true, bVisible=false, bFired=false;
+    double StartTravel=0, VisibleMs=0;
+    uint32 StartupGraphics=0, StartupCompute=0;
 };
 
 void AWatchController::DrivePacing()
@@ -49,6 +52,17 @@ void AWatchController::DrivePacing()
     if(F==60 || F==485 || F==635)
         if(auto* State=GetWorld()->GetGameState<AWatchState>())
             State->StartValley(F==485 ? 1049 : 1048,false);
+    // Press on the travel frame, while the old seed still looks ready.
+    // Hold through the first uncovered frame, then release before sprint.
+    if(F==60)
+    {
+        Pacing->StartTravel=FPlatformTime::Seconds();
+        const auto PSO=PipelineStateCache::GetPSORuntimeCreationStats();
+        Pacing->StartupGraphics=PSO.GraphicsPSOHitches;
+        Pacing->StartupCompute=PSO.ComputePSOHitches;
+        Push(EKeys::LeftMouseButton,true);
+    }
+    if(F==111) Push(EKeys::LeftMouseButton,false);
     if(F==112 || F==242)
     {
         Push(EKeys::W,F==112);
@@ -66,6 +80,14 @@ void AWatchController::MeasurePacing(AWatchPawn& Body,const Watch::Player& Local
     const int32 F=Run.Frame;
     const double X=Body.Eye->GetComponentLocation().X;
     const double Now=FPlatformTime::Seconds();
+    if(F>=60 && F<286)
+    {
+        Run.bGuarded &= !Local.shots && !bFiring;
+        if(!Run.VisibleMs && Scene->CanPlay(1048,false))
+            Run.VisibleMs=(Now-Run.StartTravel)*1000.;
+    }
+    if(F==112) Run.bVisible=Run.VisibleMs>0 && Scene->CanPlay(1048,false);
+    if(F==318) Run.bFired=Local.shots==1;
     if(F>=181 && F<=231)
     {
         const double Travel=X-Run.LastX;
@@ -109,8 +131,12 @@ void AWatchController::MeasurePacing(AWatchPawn& Body,const Watch::Player& Local
     UE_LOG(LogTemp,Display,TEXT("LASTWATCH PACING TERRAIN ready=%d seed=%u triangles=%d"),
         int32(Scene->TerrainReady()),ViewMatch()->seed,Triangles);
     const auto PSO=PipelineStateCache::GetPSORuntimeCreationStats();
-    const bool Good=Run.bRan && Run.bAimed && Run.bStowed && Run.bDrawn && Run.Distance>275. &&
-        Scene->TerrainReady() && ViewMatch()->seed==1048 && Triangles>450000 &&
+    UE_LOG(LogTemp,Display,TEXT("LASTWATCH TRAVEL guarded=%d visible=%d firstVisibleMs=%.2f deliberateShot=%d startupHitches=%u/%u activeHitches=%u/%u"),
+        int32(Run.bGuarded),int32(Run.bVisible),Run.VisibleMs,int32(Run.bFired),Run.StartupGraphics,Run.StartupCompute,
+        PSO.GraphicsPSOHitches-Run.StartupGraphics,PSO.ComputePSOHitches-Run.StartupCompute);
+    const bool Good=Run.bGuarded && Run.bVisible && Run.bFired &&
+        Run.bRan && Run.bAimed && Run.bStowed && Run.bDrawn && Run.Distance>275. &&
+        Scene->TerrainReady() && ViewMatch()->seed==1048 && Triangles==484960 &&
         !Run.Repeats && Run.Largest<6.4 && Run.ReloadSteps==66 && !Run.ReloadHolds;
     UE_LOG(LogTemp,Display,TEXT("LASTWATCH PACING %s repeated=%d/%d cm=%.2f largestStepCm=%.3f reloadHolds=%d/%d sprint=%d aim=%d stow=%d draw=%d peakShowMs=%.2f peakWallMs=%.2f runtimePSOs=%u graphicsHitches=%u computeHitches=%u"),
         Good ? TEXT("PASS") : TEXT("FAIL"),Run.Repeats,Run.Samples,Run.Distance,Run.Largest,

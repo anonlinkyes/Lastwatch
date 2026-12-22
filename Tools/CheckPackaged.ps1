@@ -10,9 +10,16 @@ param(
     [switch]$ExpectCompanion,
     [switch]$ExpectParty,
     [switch]$NetworkOnly,
+    [switch]$NetworkMotion,
+    [ValidateRange(0,20)][int]$LossPct = 0,
+    [ValidateRange(0,100)][int]$LatencyMs = 0,
     [switch]$VisualOnly
 )
 $ErrorActionPreference = 'Stop'
+if ($NetworkMotion) {
+    if ($VisualOnly -or $ExpectCompanion -or $Pacing) { throw 'Run the network motion check separately.' }
+    $NetworkOnly = $ExpectParty = $true
+} elseif ($LossPct -or $LatencyMs) { throw 'Packet simulation is only supported with -NetworkMotion.' }
 $folderPath = (Resolve-Path -LiteralPath $Folder).Path
 $app = Join-Path $folderPath 'Lastwatch.exe'
 $logs = Join-Path (Split-Path -Parent $PSScriptRoot) ('Saved\Checks\Win64-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
@@ -60,7 +67,7 @@ try {
             $children += $study
             Wait-WatchStage $study 'Pacing' 'LASTWATCH PACING PASS'
             Confirm-WatchExit $study 'Pacing'
-            (Select-String -LiteralPath (Join-Path $logs 'Pacing.log') -Pattern 'LASTWATCH (PIPELINES|TRANSITION|TERRAIN ready|PACING)').Line
+            (Select-String -LiteralPath (Join-Path $logs 'Pacing.log') -Pattern 'LASTWATCH (PIPELINES|TRANSITION|TOWN ready|TERRAIN ready|TRAVEL|PACING)').Line
         }
         $solo = Start-WatchProbe 'Solo' @('-RenderOffScreen','-windowed',"-ResX=$width","-ResY=$Height",'-ForceRes','-WatchControls')
         $children += $solo
@@ -88,7 +95,11 @@ try {
         Write-Output "PASS  Solo gameplay controls and $($frames.Count) ${width}x$Height offscreen frames"
     }
     if (!$VisualOnly) {
-        $flags = @('-WatchNetProbe','-nullrhi','-MULTIHOME=127.0.0.1')
+        $flags = @('-WatchNetProbe','-MULTIHOME=127.0.0.1')
+        if ($NetworkMotion) {
+            $flags += @('-WatchNetMotion','-RenderOffScreen','-windowed','-ResX=960','-ResY=540','-ForceRes',
+                '-corelimit=12','-NoVSync',"-PktLoss=$LossPct","-PktLag=$LatencyMs")
+        } else { $flags += '-nullrhi' }
         if ($ExpectParty) {
             if ($Port -lt 10000 -or $Port -gt 29999) { throw 'Room tests require a port from 10000 to 29999.' }
             $flags += @('-WatchRoomProbe',"-WatchPort=$Port")
@@ -107,10 +118,22 @@ try {
         }
         $children += $client
         if ($ExpectParty) { Wait-WatchStage $client 'Client' 'Lastwatch party client ready' }
-        Wait-WatchStage $client 'Client' 'LASTWATCH NETWORK PASS slot=1'
-        Wait-WatchStage $server 'Host' 'LASTWATCH NETWORK PASS slot=0'
+        $marker = if ($NetworkMotion) { 'LASTWATCH NET MOTION PASS' } else { 'LASTWATCH NETWORK PASS' }
+        Wait-WatchStage $client 'Client' "$marker slot=1"
+        Wait-WatchStage $server 'Host' "$marker slot=0"
         Confirm-WatchExit $client 'Client'
         Confirm-WatchExit $server 'Host'
+        if ($NetworkMotion) {
+            foreach ($roleName in 'Host','Client') {
+                $file = Join-Path $logs "$roleName.log"
+                if (($LossPct -and !(Select-String -LiteralPath $file -Pattern "PktLoss set to $LossPct\b" -Quiet)) -or
+                    ($LatencyMs -and !(Select-String -LiteralPath $file -Pattern "PktLag set to $LatencyMs\b" -Quiet))) {
+                    throw "$roleName did not confirm packet simulation."
+                }
+                (Select-String -LiteralPath $file -Pattern $marker).Line
+            }
+            return
+        }
         if ($ExpectCompanion) {
             foreach ($roleName in 'Host','Client') {
                 if (!(Select-String -LiteralPath (Join-Path $logs "$roleName.log") -Pattern 'NETWORK PASS .*Pip=Scout1 charges=12' -Quiet)) {

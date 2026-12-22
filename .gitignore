@@ -14,6 +14,8 @@
 # Keep authored platform files under Build/ eligible for version control.
 /Build/ArtSource/
 /Build/*/FileOpenOrder/
+/Build/Windows/PipelineCaches/Startup_Lastwatch_PCD3D_SM5.spc
+*.upipelinecache
 /Preview/
 /Docs/Previews/
 /Docs/MorningGallery.html

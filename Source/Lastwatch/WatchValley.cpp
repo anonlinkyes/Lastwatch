@@ -57,6 +57,7 @@ void AWatchScene::Dispose(USceneComponent* Group)
 bool AWatchScene::StageValley(unsigned Seed,bool Journey,bool Relief,float DeltaSeconds)
 {
     CheckMaterials();
+    const double Start=FPlatformTime::Seconds();
     const bool Changed=!RegionRoot || RegionSeed!=Seed || bRoad!=Journey || bOutpost!=Relief;
     if(Changed)
     {
@@ -65,12 +66,41 @@ bool AWatchScene::StageValley(unsigned Seed,bool Journey,bool Relief,float Delta
             PrepareValley();
             Valley::Request(Terrain,Seed,Journey);
             ValleyOpacity=1.f;
+            TownStart=Start;
+            TownPeak=0.;
         }
+        TGuardValue<bool> Defer(bQueueTown,FApp::CanEverRender());
         BuildValley(Seed,Journey,Relief);
     }
-    if(Terrain && Valley::Advance(*Terrain,this,RegionRoot,ValleyLayers)) Terrain.Reset();
-    if(!Terrain) ValleyOpacity=FMath::Max(0.f,ValleyOpacity-FMath::Min(.033f,DeltaSeconds)*6.f);
+    if(!TownDrops.IsEmpty() || !TownAdds.IsEmpty()) AdvanceTown(Start);
+    if(Terrain && FPlatformTime::Seconds()-Start<.002 &&
+        Valley::Advance(*Terrain,this,RegionRoot,ValleyLayers)) Terrain.Reset();
+    if(TerrainReady()) ValleyOpacity=FMath::Max(0.f,ValleyOpacity-FMath::Min(.033f,DeltaSeconds)*6.f);
     return Changed;
+}
+
+// Scene components belong to the game thread. Retire old leaves before their
+// parents, then populate the new groups while the worker prepares terrain.
+void AWatchScene::AdvanceTown(double SliceStart)
+{
+    while(FPlatformTime::Seconds()-SliceStart<.002)
+    {
+        if(!TownDrops.IsEmpty())
+        {
+            if(auto* Part=TownDrops.Pop(EAllowShrinking::No).Get()) Part->DestroyComponent();
+        }
+        else if(!TownAdds.IsEmpty())
+        {
+            auto Batch=TownAdds.Pop(EAllowShrinking::No);
+            if(auto* Parent=Batch.Parent.Get()) AttachBatch(Parent,Batch.Key,Batch.Shadows,Batch.Instances);
+        }
+        else break;
+    }
+    const double Now=FPlatformTime::Seconds();
+    TownPeak=FMath::Max(TownPeak,Now-SliceStart);
+    if(TownDrops.IsEmpty() && TownAdds.IsEmpty())
+        UE_LOG(LogTemp,Display,TEXT("LASTWATCH TOWN ready seed=%u wallMs=%.2f peakSliceMs=%.2f"),
+            RegionSeed,(Now-TownStart)*1000.,TownPeak*1000.);
 }
 
 void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
@@ -82,7 +112,17 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
     EchoTrain.Reset();
     Delivery.Reset();
     RelaySites.Reset();
-    Dispose(RegionRoot);
+    TownAdds.Reset();
+    if(bQueueTown && IsValid(RegionRoot))
+    {
+        // Another request can arrive during teardown. Keep its outstanding
+        // removals, but never attach more geometry to an obsolete group.
+        TArray<USceneComponent*> Parts;
+        RegionRoot->GetChildrenComponents(true,Parts);
+        TownDrops.Add(RegionRoot.Get());
+        for(auto* Part:Parts) TownDrops.Add(Part);
+    }
+    else Dispose(RegionRoot);
     Keepsakes.Reset();
     WorkSites.Reset();
     CofferLids.Reset();
@@ -440,7 +480,8 @@ void AWatchScene::Opening(UCameraComponent* Camera,float Seconds)
         }
         FTransform Pose=Frame.Pose[I];
         Pose.AddToTranslation(FerryOffset);
-        OpeningParts[I]->SetRelativeTransform(Pose);
+        if(!OpeningParts[I]->GetRelativeTransform().Equals(Pose,1.e-6))
+            OpeningParts[I]->SetRelativeTransform(Pose);
     }
     for(int32 I=0;I<OpeningLights.Num();++I)
     {
