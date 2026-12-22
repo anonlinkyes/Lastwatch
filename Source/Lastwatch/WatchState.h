@@ -4,6 +4,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "WatchGame.h"
 #include "Footwork.h"
+#include "LocalView.h"
 #include "Shoulder.h"
 #include "ReturnKit.h"
 #include "Online/CoreOnline.h"
@@ -56,6 +57,11 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
     const Watch::Match& Read() const { return Simulation; }
+    Watch::View::FPose LocalPose(int32 Slot) const
+    {
+        return PreviousView[Slot].Blend(Watch::View::FPose::Read(Simulation.players[Slot]),StepDebt/Watch::View::Step);
+    }
+    float ViewRemainder() const { return StepDebt; }
     int32 AddWatcher(const FUniqueNetIdWrapper* Guest=nullptr);
     void RemoveWatcher(int32 Slot,const FUniqueNetIdWrapper* Guest=nullptr);
     void Control(int32 Slot, const FWatchInput& Input);
@@ -82,6 +88,7 @@ private:
     Watch::ReturnKit::Locker<FUniqueNetIdWrapper> Returns;
     FWatchInput Inputs[Watch::PlayerCount];
     Watch::Footwork::State Inertia[Watch::PlayerCount];
+    Watch::View::FPose PreviousView[Watch::PlayerCount];
     float StepDebt = 0.f;
     float BroadcastIn = 0.f;
     void Step(float Seconds);

@@ -54,6 +54,25 @@ void AWatchScene::Dispose(USceneComponent* Group)
     Group->DestroyComponent();
 }
 
+bool AWatchScene::StageValley(unsigned Seed,bool Journey,bool Relief,float DeltaSeconds)
+{
+    CheckMaterials();
+    const bool Changed=!RegionRoot || RegionSeed!=Seed || bRoad!=Journey || bOutpost!=Relief;
+    if(Changed)
+    {
+        if(FApp::CanEverRender())
+        {
+            PrepareValley();
+            Valley::Request(Terrain,Seed,Journey);
+            ValleyOpacity=1.f;
+        }
+        BuildValley(Seed,Journey,Relief);
+    }
+    if(Terrain && Valley::Advance(*Terrain,this,RegionRoot,ValleyLayers)) Terrain.Reset();
+    if(!Terrain) ValleyOpacity=FMath::Max(0.f,ValleyOpacity-FMath::Min(.033f,DeltaSeconds)*6.f);
+    return Changed;
+}
+
 void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
 {
     RegionSeed=Seed;
@@ -108,8 +127,6 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
         Watch::TownMotion::art(Work,Group);
         Trades.Add(Build(RegionRoot,Work,FVector::ZeroVector,0.f,false));
     }
-    PrepareValley();
-    Valley::Populate(this,RegionRoot,ValleyLayers,Seed,bJourney);
     LastNight=-1;
     SetNight(0);
     if (!Seed) return;

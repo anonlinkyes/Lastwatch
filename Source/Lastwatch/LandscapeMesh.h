@@ -32,5 +32,7 @@ namespace Valley
         }
     };
 
-    void Populate(AActor* Scene,USceneComponent* Parent, const FLayers& Layers, uint32 Seed, bool Journey);
+    struct FStream;
+    void Request(TSharedPtr<FStream>& Stream,uint32 Seed,bool Journey);
+    bool Advance(FStream& Stream,AActor* Scene,USceneComponent* Parent,const FLayers& Layers);
 }

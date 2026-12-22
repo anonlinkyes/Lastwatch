@@ -29,6 +29,11 @@ void AWatchController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
     DOREPLIFETIME(AWatchController, Slot);
 }
 
+float AWatchController::TerrainFade() const
+{
+    return IsValid(Scene) ? Scene->TerrainFade() : 0.f;
+}
+
 const Watch::Match* AWatchController::ViewMatch() const
 {
 #if WITH_DEV_AUTOMATION_TESTS
@@ -181,10 +186,17 @@ void AWatchController::ReadControls(float DeltaTime)
 void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, float DeltaTime)
 {
     const Watch::Player& Local = Match.players[Slot];
-    const FVector Goal(Local.x*100, Local.y*100, Local.z*100);
-    const FVector Pos = Body->GetActorLocation();
-    const bool bSnap = HasAuthority() || FVector::DistSquared(Pos,Goal) > 120.f*120.f;
-    Body->SetActorLocation(bSnap ? Goal : FMath::VInterpTo(Pos, Goal, DeltaTime, 28.f));
+    const auto* State=GetWorld()->GetGameState<AWatchState>();
+    const bool bLive=State && &State->Read()==&Match;
+    auto View=Watch::View::FPose::Read(Local);
+    float FractionalTime=0;
+    if(bLive && HasAuthority())
+    {
+        View=State->LocalPose(Slot);
+        FractionalTime=State->ViewRemainder();
+    }
+    else if(bLive) View=PeerView.Sample(View,Match.clock,DeltaTime);
+    Body->SetActorLocation(View.Position);
 
     const bool bReady = Local.hp > 0 && Local.reload <= 0 &&
         (Match.phase == Watch::Phase::Day || Match.phase == Watch::Phase::Night);
@@ -193,17 +205,22 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
     Rifle.bEmpty=Local.ammo==0;
     Rifle.bStowing=Local.switching>Watch::Match::ChangeSeconds*.5f && Local.hp>0;
     Rifle.bReplicated=!HasAuthority();
+    Rifle.bRenderPace=bLive;
     Rifle.SwingDelay=Local.melee()?Local.shotDelay():0.f;
     Rifle.SwingLeft=Local.cooldown;
     Body->Eye->SetWorldRotation(Look);
     Rifle.AimSeconds = Local.raiseTime();
     Rifle.RecoilScale = Local.kick();
     Rifle.Zoom = Local.optic ? 48.f : 52.f;
-    Rifle.Update(DeltaTime,Match.clock,Body->GetActorLocation(),Look,bSight && bReady && !Local.melee() && Local.switching<=0 && Local.castLock<=0,Local.shots,Local.reload,
-                 Local.reloadSeconds(),Local.sprinting,Local.landing,Local.z,Local.vertical,Local.crouch);
-    Body->Eye->SetRelativeLocation(FVector(0,0,165.f-57.f*Local.crouch)+Rifle.EyeShift);
-    const float SwapWeight=Local.switching>0 ?
-        1.f-FRifleMotion::Ease(0.f,1.f,FMath::Abs(2.f*Local.switching/Watch::Match::ChangeSeconds-1.f)) : 0.f;
+    // Only advance a live timer within its current tick. Completion, the
+    // hidden swap and permission to fire still belong to the simulation.
+    const float Load=Local.reload>0 ? FMath::Max(.0001f,Local.reload-FractionalTime) : 0.f;
+    Rifle.Update(DeltaTime,Match.clock,View.Position,Look,bSight && bReady && !Local.melee() && Local.switching<=0 && Local.castLock<=0,Local.shots,Load,
+                 Local.reloadSeconds(),Local.sprinting,Local.landing,Local.z,Local.vertical,View.Crouch);
+    Body->Eye->SetRelativeLocation(FVector(0,0,165.f-57.f*View.Crouch)+Rifle.EyeShift);
+    const float Swap=FMath::Max(Rifle.bStowing ? Watch::Match::ChangeSeconds*.5f : 0.f,Local.switching-FractionalTime);
+    const float SwapWeight=Swap>0 ?
+        1.f-FRifleMotion::Ease(0.f,1.f,FMath::Abs(2.f*Swap/Watch::Match::ChangeSeconds-1.f)) : 0.f;
     const float ArtWeight=FRifleMotion::Ease(0,.22f,Local.castLock)*(1.f-FRifleMotion::Ease(.5f,.63f,Local.castLock));
     RodLower=FMath::FInterpConstantTo(RodLower,Local.creel.active()?1.f:0.f,DeltaTime,4.9f);
     const float Dip=FMath::Max(SwapWeight+.48f*ArtWeight,FRifleMotion::Ease(0.f,1.f,RodLower));
@@ -240,7 +257,7 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
     Scene->BindRifle(Body->Gun,Rifle,Local,Watch::Answer::fitted(Match,Slot,Local.weapon),
         Watch::SixTicket::equipped(Match,Slot),DeltaTime);
 #if WITH_DEV_AUTOMATION_TESTS
-    if (StudyFrame > 0) SampleMotion(Local);
+    if (StudyFrame > 0 && TerrainFade()<=0.f) SampleMotion(Local);
 #endif
     const UWatchParty* Party = GetGameInstance<UWatchParty>();
     const bool Front=Party && Party->FrontEnd();
@@ -268,7 +285,14 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
 void AWatchController::PlayerTick(float DeltaTime)
 {
 #if WITH_DEV_AUTOMATION_TESTS
-    if (bReceived && FApp::IsUnattended() && FParse::Param(FCommandLine::Get(), TEXT("WatchMotionStudy")))
+    static const bool bPacing = FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WatchPacing")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("NoSteam")) && FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"));
+    if (bReceived && bPacing && Slot==0 && GetNetMode()==NM_Standalone)
+    {
+        DeltaTime=1.f/144.f;
+        DrivePacing();
+    }
+    else if (bReceived && FApp::IsUnattended() && FParse::Param(FCommandLine::Get(), TEXT("WatchMotionStudy")))
     {
         DeltaTime = 1.f/60.f;
         MotionStudy();
@@ -341,6 +365,7 @@ void AWatchController::PlayerTick(float DeltaTime)
 #endif
     if(LastWorldTime>=0 && (LastWorld!=Match->seed || LastWorldTime>Match->clock))
     {
+        PeerView={};
         Rifle=FRifleMotion{};
         CoverPose={};
         RodLower=0.f;
@@ -357,6 +382,7 @@ void AWatchController::PlayerTick(float DeltaTime)
     if(Party && Party->bReturningToDawn)
     {
         Party->bReturningToDawn=false;
+        PeerView={};
         Rifle=FRifleMotion{};
         CoverPose={};
         PickTurn={};
@@ -380,6 +406,8 @@ void AWatchController::PlayerTick(float DeltaTime)
         }
         if(Party->Intro<FallOfHome::Duration)
         {
+            // Use the crossing to prepare the road before the first playable frame.
+            if(Party->Intro>.5f) Scene->StageValley(Match->seed,Match->seed!=0,Match->wayline,DeltaTime);
             Scene->Opening(Body->Eye,Party->Intro);
             Music.Update(this,Match,Slot,DeltaTime,false,Party->MusicScale(),false,Party->Intro);
             return;
@@ -410,7 +438,13 @@ void AWatchController::PlayerTick(float DeltaTime)
     const bool ShowGun=!bMenu && Local.armed() && Local.hp>0;
     if(Body->Gun->IsVisible()!=ShowGun) Body->Gun->SetVisibility(ShowGun,true);
     Music.Update(this,Match,Slot,DeltaTime,Party && Party->FrontEnd(),Party ? Party->MusicScale() : .7f,Local.onRoad() || Local.outside());
+#if WITH_DEV_AUTOMATION_TESTS
+    const double StartShow=Pacing ? FPlatformTime::Seconds() : 0.;
+#endif
     ShowWorld(Body, *Match, DeltaTime);
+#if WITH_DEV_AUTOMATION_TESTS
+    if(Pacing) MeasurePacing(*Body,Local,1000.*(FPlatformTime::Seconds()-StartShow));
+#endif
     if (bMenu && Body->Gun->IsVisible()) Body->Gun->SetVisibility(false,true);
 }
 

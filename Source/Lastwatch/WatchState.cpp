@@ -60,6 +60,7 @@ int32 AWatchState::AddWatcher(const FUniqueNetIdWrapper* Guest)
     const int32 Slot=Returns.join(Simulation,Guest,FPlatformTime::Seconds());
     if(Slot!=INDEX_NONE)
     {
+        PreviousView[Slot]={};
         Inputs[Slot] = {};
         Inertia[Slot] = {};
         BroadcastIn = 0.f;
@@ -79,7 +80,7 @@ void AWatchState::RemoveWatcher(int32 Slot,const FUniqueNetIdWrapper* Guest)
     if(Slot==0 || Before.changed(Simulation))
     {
         Returns.clear();
-        for (int32 I=0; I<Watch::PlayerCount; ++I) { Inputs[I]={}; Inertia[I]={}; }
+        for (int32 I=0; I<Watch::PlayerCount; ++I) { Inputs[I]={}; Inertia[I]={}; PreviousView[I]={}; }
     }
     BroadcastIn = 0.f;
 }
@@ -116,7 +117,7 @@ void AWatchState::StartValley(uint32 Seed,bool bStory)
 {
     if (!HasAuthority()) return;
     Returns.clear();
-    for (int32 I=0; I<Watch::PlayerCount; ++I) { Inputs[I]={}; Inertia[I]={}; }
+    for (int32 I=0; I<Watch::PlayerCount; ++I) { Inputs[I]={}; Inertia[I]={}; PreviousView[I]={}; }
     Simulation.begin(Seed,bStory);
     StepDebt=BroadcastIn=0;
     UE_LOG(LogTemp,Display,TEXT("LASTWATCH started seed %u story %d roster %d"),Seed,int(bStory),Simulation.count());
@@ -170,7 +171,7 @@ bool AWatchState::RestoreDawn(FString& Message)
     }
     if(!FWatchDawnFile::Load(Simulation,Message)) return false;
     Returns.clear();
-    for(int32 I=0;I<Watch::PlayerCount;++I) { Inputs[I]={}; Inertia[I]={}; }
+    for(int32 I=0;I<Watch::PlayerCount;++I) { Inputs[I]={}; Inertia[I]={}; PreviousView[I]={}; }
     Inputs[0].Yaw=Simulation.players[0].yaw;
     Inputs[0].Pitch=Simulation.players[0].pitch;
     StepDebt=BroadcastIn=0;
@@ -219,7 +220,7 @@ void AWatchState::Command(int32 Slot, Watch::Action Action)
             }
         }
         Returns.clear();
-        for (int32 I=0; I<Watch::PlayerCount; ++I) { Inputs[I]={}; Inertia[I]={}; }
+        for (int32 I=0; I<Watch::PlayerCount; ++I) { Inputs[I]={}; Inertia[I]={}; PreviousView[I]={}; }
         StepDebt=BroadcastIn=0;
     }
 }
@@ -230,6 +231,7 @@ void AWatchState::Step(float Seconds)
     {
         FWatchInput& Input = Inputs[Slot];
         Watch::Player& Body = Simulation.players[Slot];
+        PreviousView[Slot]=Watch::View::FPose::Read(Body);
         if (!Body.active) continue;
         if (Body.hp <= 0 || Simulation.phase == Watch::Phase::Lost || Simulation.phase == Watch::Phase::Won)
         {
@@ -288,12 +290,15 @@ void AWatchState::Tick(float DeltaSeconds)
     if(GetNetMode()==NM_ListenServer) Returns.expire(Simulation,FPlatformTime::Seconds());
     if (GetNetMode() == NM_Standalone)
         if (const auto* Party = GetGameInstance<UWatchParty>(); Party && (Party->InMenu() || Party->InStory())) return;
-    constexpr float StepSize = 1.f/60.f;
+    constexpr float StepSize = Watch::View::Step;
 #if WITH_DEV_AUTOMATION_TESTS
     // Screenshot readback stalls the wall clock. Sample exactly one tick
     // per study image, irrespective of file system or GPU timings.
     if (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WatchMotionStudy")))
         DeltaSeconds = StepSize;
+    static const bool bPacing=FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WatchPacing")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("NoSteam")) && FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"));
+    if (bPacing && GetNetMode()==NM_Standalone) DeltaSeconds=1.f/144.f;
 #endif
     StepDebt = FMath::Min(.25f, StepDebt + DeltaSeconds);
     while (StepDebt >= StepSize)

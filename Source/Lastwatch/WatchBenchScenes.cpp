@@ -113,6 +113,6 @@ void AWatchController::StageBenchmark(AWatchPawn* Body,float DeltaSeconds)
     Hero.pitch=LookPitch;
     SetControlRotation(FRotator(LookPitch,LookYaw,0));
     ShowWorld(Body,Bench,DeltaSeconds);
-    if(Performance.Update(this,DeltaSeconds,Names[Stage])) Scene->ReportMaterials();
+    if(Performance.Update(this,DeltaSeconds,Names[Stage],Scene->TerrainReady())) Scene->ReportMaterials();
 }
 #endif

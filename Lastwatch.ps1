@@ -1,7 +1,7 @@
 # Launch or verify this project using an existing official UE5 installation.
 [CmdletBinding()]
 param(
-    [ValidateSet('Check','Build','Test','NetTest','Controls','Visual','Menu','Motion','Survival','Play','Host','Join','Editor')]
+    [ValidateSet('Check','Build','Test','NetTest','Controls','Visual','Menu','Motion','Pacing','Survival','Play','Host','Join','Editor')]
     [string]$Task = 'Check',
     [string]$EngineRoot,
     [string]$Address = '127.0.0.1',
@@ -106,12 +106,17 @@ function Wait-WatchMarker([System.Diagnostics.Process]$proc,[string]$role,[strin
 
 $children = @()
 try {
-    if ($Task -in @('Motion','Survival')) {
+    if ($Task -in @('Motion','Pacing','Survival')) {
         $flags = @($flags | Where-Object { $_ -notlike '-ExecCmds=*' -and $_ -notin @('-nullrhi','-NoShaderCompile') })
-        $flags += @('-RenderOffScreen','-windowed','-ForceRes','-NoStartupMovies','-corelimit=12','-ExecCmds="t.MaxFPS 60"')
+        $flags += @('-RenderOffScreen','-windowed','-ForceRes','-NoStartupMovies','-corelimit=12')
+        if ($Task -ne 'Pacing') { $flags += '-ExecCmds="t.MaxFPS 60"' }
         if ($Task -eq 'Motion') {
             $flags += @('-ResX=960','-ResY=540','-WatchMotionStudy','-AllPoses')
             $marker = 'LASTWATCH STUDY finished'
+        } elseif ($Task -eq 'Pacing') {
+            $flags += @('-ResX=1920','-ResY=1080','-NoVSync','-WatchPacing','-WatchSeedStress',
+                '-ExecCmds="t.MaxFPS 0,r.VSync 0,r.ScreenPercentage 100,r.SecondaryScreenPercentage.GameViewport 100,r.DynamicRes.OperationMode 0"')
+            $marker = 'LASTWATCH PACING PASS'
         } else {
             $flags += @('-ResX=1920','-ResY=1080','-WatchSurvival','-WatchTitle')
             $marker = 'LASTWATCH SURVIVAL PASS'

@@ -96,7 +96,7 @@ struct FRifleMotion
     };
 
     FActionPhase LoadPhase, ToolPhase;
-    bool bReplicated=false, bStowing=false;
+    bool bReplicated=false, bStowing=false, bRenderPace=false;
     float SwingDelay=0, SwingLeft=0, Swing=0;
     int32 HitSerial=INDEX_NONE;
     float ContactDelay=0;
@@ -184,7 +184,7 @@ struct FRifleMotion
         Travel.Z=0;
         const float Distance = float(Travel.Size());
         const bool bTravel = Distance < 125;
-        if (bTravel) Pace.sample(Travel.X,Travel.Y,Dt,Clock,bReplicated);
+        if (bTravel) Pace.sample(Travel.X,Travel.Y,Dt,Clock,bReplicated || bRenderPace);
         else Pace={};
         const float Speed=Pace.stride();
         LastPosition = Position;

@@ -372,6 +372,7 @@ void AWatchScene::SetNight(float Night)
 void AWatchScene::BeginPlay()
 {
     Super::BeginPlay();
+    WarmMaterials();
     auto* Root = GetRootComponent();
     SkyPaint=Horizon->CreateDynamicMaterialInstance(0);
     PaintSky(0.f,0.f);
@@ -942,7 +943,9 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
         }
         else if (!Transforms.IsEmpty())
         {
-            Mesh->BatchUpdateInstancesTransforms(0, Transforms, false, true, true);
+            // UE 5.9 tracks dirty transforms and uploads just the instances.
+            // Recreating every proxy on every animation frame is unnecessary.
+            Mesh->BatchUpdateInstancesTransforms(0, Transforms, false, false, true);
         }
     }
 }
@@ -955,9 +958,7 @@ void AWatchScene::Present(const Watch::Match& State, float DeltaSeconds, int32 S
     const unsigned Seed=bFront ? PreviewSeed : State.seed;
     const bool Journey=!bFront && Seed!=0;
     const bool Relief=!bFront && State.wayline;
-    const bool Changed=!RegionRoot || RegionSeed!=Seed || bRoad!=Journey || bOutpost!=Relief;
-    if(Changed)
-        BuildValley(Seed,Journey,Relief);
+    const bool Changed=StageValley(Seed,Journey,Relief,DeltaSeconds);
     UpdateValley(State);
     if (GateVariants.Num() != 9 || PlotVariants.Num() != 2 || SpellSlots.Num()!=Watch::MagicArt::SwatchCount) return;
     for (int32 Lane = 0; Lane < 3; ++Lane)
