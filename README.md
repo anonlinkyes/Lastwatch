@@ -2,6 +2,18 @@
 
 A first-person, cooperative Unreal Engine 5 village-defense prototype for Windows. *Lastwatch* is a working name. The [design reference](Docs/Concept.md) keeps the wider RPG and the provisional ideas separate from the current six-night test.
 
+## Play on Windows
+
+**[Download Field Trials 0.4.28 for Windows x64 · 1.15 GB](https://github.com/anonlinkyes/Lastwatch/releases/download/field-trials-0.4.28/Lastwatch-04-FieldTrials.zip)** · [Release notes and checksum](https://github.com/anonlinkyes/Lastwatch/releases/tag/field-trials-0.4.28)
+
+1. Right-click `Lastwatch-04-FieldTrials.zip` and choose **Extract All**. Keep the extracted folders together.
+2. Open **Windows** and double-click **Lastwatch.exe** beside Engine and Lastwatch. No Unreal Editor or GitHub account is required.
+3. Choose **New Game → Begin story** for the solo tutorial or **Town start** to begin armed. Press **Tab** for the field guide.
+
+Use Windows 10 or 11 x64, DirectX 12, a keyboard and mouse, and 4 GB free for extraction. This is an unsigned development build. The [Windows guide](Docs/FieldTrials04.txt) covers the included Visual C++ runtime, solo checkpoints and troubleshooting.
+
+For [Steam co-op](Docs/OnlinePlay.md), everyone needs the same 0.4.28 ZIP. Remote play between PCs is still unverified. GitHub’s **Code → Download ZIP** and the automatic **Source code** archives contain the project for developers.
+
 ## Start from a checkout
 
 **Source version 0.4.29** · [First watch](Docs/FirstWatch.md) · [Spellbook](Docs/Spellbook.md) · [Co-op](Docs/OnlinePlay.md) · [Roadmap](Docs/LastwatchRoadmap.md)
@@ -22,7 +34,7 @@ Before your first commit on another checkout, [set up the local config filter](D
 
 ## Local playtests
 
-The packaged Windows games, evidence logs, preview gallery and generated masters live on the original development PC. Links under `Builds`, `Saved`, `Build/ArtSource`, `Docs/Previews` and `Docs/MorningGallery.html` in the local notes require those files.
+The older Windows games, evidence logs, preview gallery and generated masters live on the original development PC. Links under `Builds`, `Saved`, `Build/ArtSource`, `Docs/Previews` and `Docs/MorningGallery.html` in the local notes require those files.
 
 <details>
 <summary>Local downloads and earlier playtest instructions</summary>

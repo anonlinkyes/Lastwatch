@@ -2,7 +2,7 @@
 
 Bracken Ferry falls. Something pulls you out of the ruins before the invader can kill you. Follow the striped posts to Mercy, find a weapon, learn why the bell rings twice and help people survive six nights across two settlements. The opening is solo. Co-op starts in town.
 
-**Ready locally • 0.4.28 • Dec 21**
+**[Download for Windows · 0.4.28 · 1.15 GB](https://github.com/anonlinkyes/Lastwatch/releases/download/field-trials-0.4.28/Lastwatch-04-FieldTrials.zip)** · [Release notes](https://github.com/anonlinkyes/Lastwatch/releases/tag/field-trials-0.4.28)
 
 Extract all of `Lastwatch-04-FieldTrials.zip` (1.15 GB) and open `Windows\Lastwatch.exe`. Windows 10 or 11 x64, DirectX 12, keyboard and mouse. The x64 Microsoft runtime installer is included if needed. For solo, use **N, S** for the opening or **N, D** to start in town.
 

@@ -1,8 +1,8 @@
 # Lastwatch • Field Trials 0.4.28
 
-**[Windows ZIP](../Builds/Lastwatch-04-FieldTrials.zip)** · [Launch this version](../Builds/FieldTrials04/Windows/Lastwatch.exe) · [Included README](FieldTrials04.txt) · [First watch](FirstWatch.md) · [Friends](OnlinePlay.md) · [Spellbook](Spellbook.md) · [Captures and sounds](MorningGallery.html) · [Roadmap](LastwatchRoadmap.md)
+**[Download the Windows ZIP](https://github.com/anonlinkyes/Lastwatch/releases/download/field-trials-0.4.28/Lastwatch-04-FieldTrials.zip)** · [GitHub release](https://github.com/anonlinkyes/Lastwatch/releases/tag/field-trials-0.4.28) · [Included README](FieldTrials04.txt) · [First watch](FirstWatch.md) · [Friends](OnlinePlay.md) · [Spellbook](Spellbook.md) · [Roadmap](LastwatchRoadmap.md)
 
-The local ZIP passed extraction and startup by **7:37 a.m. Central on December 21, 2026**. The earlier [0.4.27 morning test](MorningProgress.md) and [Interim03](../Builds/Lastwatch-03-Interim.zip) are preserved. Nothing was sent, posted or uploaded.
+The local ZIP passed extraction and startup by **7:37 a.m. Central on December 21, 2026**. The same archive was published as a GitHub prerelease that evening. The full signed-out download matched the SHA-256 below. The earlier [0.4.27 morning test](MorningProgress.md) and Interim03 are preserved locally. The [local launcher](../Builds/FieldTrials04/Windows/Lastwatch.exe), [gallery](MorningGallery.html) and linked test outputs are on the development PC.
 
 1. In Windows File Explorer choose **Extract All**. Use a short, writable path. Open the extracted **Windows** folder and launch **Lastwatch.exe** beside Engine and Lastwatch.
 2. Choose **New Game → Begin story** with **N, S**. For the quicker armed start at Mercy choose **N, D**. For offline play you can run `.\Windows\Lastwatch.exe -NoSteam` in PowerShell from the folder with the README.
