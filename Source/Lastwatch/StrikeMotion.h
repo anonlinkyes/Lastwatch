@@ -42,7 +42,7 @@ namespace Watch::StrikeMotion
             const float dx=x*release/steps,dy=map ? y*release/steps : 0.f;
             for(int i=0;i<steps;++i)
             {
-                float nx=std::clamp(px+dx,map?-6.f:0.f,40.f);
+                float nx=std::clamp(px+dx,map?map->west:0.f,40.f);
                 float ny=std::clamp(py+dy,map?-11.f:-6.f,map?11.f:6.f);
                 Wild::constrain(nx,ny,px,py,map,gates);
                 px=nx;

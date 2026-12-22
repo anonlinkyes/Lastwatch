@@ -49,6 +49,7 @@ public:
     void Opening(UCameraComponent* Camera,float Seconds);
     void CloseOpening();
     void ReportMaterials() const;
+    void Touch(FWatchAudio::ETouch Gesture) { Audio.Touch(Gesture); }
     bool StageValley(unsigned Seed,bool Journey,bool Relief,float DeltaSeconds);
     bool TerrainReady() const { return !Terrain && TownAdds.IsEmpty() && TownDrops.IsEmpty(); }
     bool CanPlay(unsigned Seed,bool Relief) const
@@ -72,6 +73,9 @@ private:
 #endif
     UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Shapes;
     UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Profiles;
+    UPROPERTY() TObjectPtr<UStaticMesh> WestBell;
+    UPROPERTY() TObjectPtr<UStaticMesh> MercyGuard;
+    UStaticMeshComponent* Mount(USceneComponent* Parent,UStaticMesh* Model,FVector Position);
     UStaticMesh* ShapeFor(uint32 Key) const;
     UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
     UPROPERTY() TArray<TObjectPtr<UTexture2D>> Studies;
@@ -94,6 +98,7 @@ private:
     void UpdateHarvest(const Watch::Match& State);
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Hearth;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Trades;
+    UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Market;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Gorge;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> MailSites;
     UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> SignalLights;
@@ -127,6 +132,11 @@ private:
     FRotator ViewAngles = FRotator::ZeroRotator;
     void BuildValley(unsigned Seed, bool bJourney, bool bRelief);
     void UpdateValley(const Watch::Match& State);
+    void ScatterChips(FVector Origin,FVector Normal,int32 Count);
+    void AgeChips(float Dt,bool Clear);
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Chips;
+    TArray<float> ChipLife;
+    int32 NextChip=0;
     void PrepareSurfaces();
     void WarmMaterials();
     void CheckMaterials();

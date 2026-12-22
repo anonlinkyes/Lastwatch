@@ -103,6 +103,15 @@ AWatchScene::AWatchScene()
     PowderPaint=Jet.Object;
     SkyFields=Atlas.Object;
     PrepareSurfaces();
+#if WITH_EDITOR
+    if(!FParse::Param(FCommandLine::Get(),TEXT("WatchBakeBlender")))
+#endif
+    {
+        static ConstructorHelpers::FObjectFinder<UStaticMesh> Bell(TEXT("/Game/Art/Morning/SM_WestBell.SM_WestBell"));
+        static ConstructorHelpers::FObjectFinder<UStaticMesh> Guard(TEXT("/Game/Art/Morning/SM_MercyGuard.SM_MercyGuard"));
+        WestBell=Bell.Object;
+        MercyGuard=Guard.Object;
+    }
     Shapes.Add(Cube.Object);
     Shapes.Add(Cone.Object);
     Shapes.Add(Sphere.Object);
@@ -137,13 +146,15 @@ AWatchScene::AWatchScene()
     // must never block players, interactions or hitscan traces.
     UBoxComponent* Ground = CreateDefaultSubobject<UBoxComponent>(TEXT("Ground"));
     Ground->SetupAttachment(GetRootComponent());
-    Ground->InitBoxExtent(FVector(2100, 1300, 10));
-    Ground->SetRelativeLocation(FVector(1250, 0, -10));
+    Ground->InitBoxExtent(FVector(3200, 1300, 10));
+    Ground->SetRelativeLocation(FVector(1100, 0, -10));
     Ground->SetGenerateOverlapEvents(false);
-    Ground->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Ground->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    Ground->SetCollisionObjectType(ECC_WorldStatic);
+    Ground->SetCanEverAffectNavigation(false);
     Ground->SetCollisionResponseToAllChannels(ECR_Ignore);
     Ground->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
-    Ground->SetCanEverAffectNavigation(false);
+    Ground->SetCollisionResponseToChannel(ECC_PhysicsBody,ECR_Block);
 
     Horizon=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TwoSkies"));
     Horizon->SetupAttachment(GetRootComponent());
@@ -231,6 +242,36 @@ FTransform AWatchScene::PieceTransform(const Watch::Piece& Piece,uint32 Key) con
     const FQuat Rotation = FRotator(Piece.pitch, Piece.yaw, Piece.roll).Quaternion();
     const FVector Centre = FVector(Piece.x, Piece.y, Piece.z) * 100.0;
     return FTransform(Rotation, Centre - Rotation.RotateVector(FVector(Bounds.Origin) * Scale), Scale);
+}
+
+UStaticMeshComponent* AWatchScene::Mount(USceneComponent* Parent,UStaticMesh* Model,FVector Position)
+{
+    if(!Model) return nullptr;
+    const bool bEquipment=Parent->GetOwner()!=this;
+    auto* Part=NewObject<UStaticMeshComponent>(Parent->GetOwner());
+    Part->SetupAttachment(Parent);
+    Part->SetRelativeLocation(Position);
+    Part->SetMobility(EComponentMobility::Movable);
+    Part->SetCanEverAffectNavigation(false);
+    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Part->SetGenerateOverlapEvents(false);
+    Part->SetStaticMesh(Model);
+    if(bEquipment) Part->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+    Part->SetCastShadow(!bEquipment);
+    const auto& Slots=Model->GetStaticMaterials();
+    for(int32 I=0;I<Slots.Num();++I)
+    {
+        const uint32 RGB=FCString::Strtoui64(*Slots[I].MaterialSlotName.ToString(),nullptr,16)&0xffffff;
+        auto& Dye=Palette.FindOrAdd(RGB | (bEquipment ? 1u<<28:0u));
+        if(!Dye && Paint)
+        {
+            Dye=UMaterialInstanceDynamic::Create(Paint,this);
+            SetSurface(Dye,RGB,false,bEquipment);
+        }
+        if(Dye) Part->SetMaterial(I,Dye);
+    }
+    Part->RegisterComponent();
+    return Part;
 }
 
 UInstancedStaticMeshComponent* AWatchScene::MakeBatch(USceneComponent* Parent, uint32 Key, bool bShadows)
@@ -542,6 +583,7 @@ void AWatchScene::Assemble(FWeaponView& Rig,USceneComponent* Camera,int32 Weapon
     auto Piece=[&](const Watch::Brush& Detail)
         { return Build(Rig.Root.Get(),Detail,FVector::ZeroVector,0.f,false); };
     Rig.Palm=Piece(Parts[Art::Palm]);
+    if(!Weapon) Mount(Rig.Palm.Get(),MercyGuard,FVector::ZeroVector);
     Rig.Digits=Piece(Tips);
     Rig.Knuckles=Piece(KnuckleArt);
     Rig.Thumb=Piece(ThumbArt);
@@ -895,7 +937,24 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
         const float Previous=float(Pose.Frame.Rotator().Yaw);
         const float Yaw=Distance>.75 || Pose.Kind!=Kind ? Enemy.yaw :
             Previous+FMath::FindDeltaAngleDegrees(Previous,Enemy.yaw)*(1.f-FMath::Exp(-29.f*DeltaSeconds));
-        const FTransform Root(FRotator(0,Yaw,0),FVector(Draw.X*100,Draw.Y*100,0));
+        const float Depth=State.seed ? Watch::Wild::burial(Enemy.x,Kind) : 0.f;
+        const FTransform Root(FRotator(0,Yaw,0),FVector(Draw.X*100,Draw.Y*100,-Depth*100));
+        if(Depth>0.f && Depth<2.65f)
+        {
+            // A low ring of loose cobbles lifts just ahead of the crown.
+            const double Rise=FMath::Sin(UE_DOUBLE_PI*Depth/2.65);
+            for(int I=0;I<7;++I)
+            {
+                const double A=I*2.4+Index*.46;
+                const FVector Stone(Draw.X*100+FMath::Cos(A)*(32+Rise*19),
+                    Draw.Y*100+FMath::Sin(A)*(29+Rise*12),Rise*(9+I*3)-4.);
+                const FRotator Tip(A*48+Rise*45,A*27,Rise*I*23);
+                Poses[ShardSlot].Add(FTransform(Tip,Stone,FVector(.13,.08,.067)*Rise));
+                if(I%2) Poses[MoteSlot].Add(FTransform(Tip,Stone+FVector(0,0,7+Rise*11),FVector(.015,.022,.055)*Rise));
+            }
+        }
+        if(Depth>0 && Depth<1.86f && Pose.Kind==Kind && Pose.Frame.GetLocation().Z<=-186.)
+            ScatterChips(FVector(Draw.X*100,Draw.Y*100,6),FVector(-1,0,0),6);
         FTransform Bones[FoeMotion::JointCount];
         FoeMotion::Update(Gaits[Index],Kind,DeltaSeconds,State.clock,Travel,
                            Enemy.attack,Enemy.flash,Enemy.crippled,Index,Bones,&Root,!State.seed || Enemy.engaged,
@@ -908,7 +967,7 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
             Echo.draw([this](int32 Swatch,const FTransform& T){ Poses[ReachSlots[Swatch]].Add(T); },
                 Gaits[Index],Bones,Root,Kind,Index,State.clock,Enemy.engaged || !State.seed);
         }
-        Audio.FoeStep(Index,Gaits[Index],OrraCm);
+        if(Depth<.04f) Audio.FoeStep(Index,Gaits[Index],OrraCm);
         if(Gaits[Index].bImpact && Gaits[Index].Surface && !bTitle)
         {
             // Use the same moment of contact and surface as the attacking
@@ -959,6 +1018,68 @@ void AWatchScene::PoseFoes(const Watch::Match& State, float DeltaSeconds)
     }
 }
 
+// A bounded set of local Chaos bodies. Only the ground responds to them.
+// These fragments have no influence on aim, damage or player movement.
+void AWatchScene::ScatterChips(FVector Origin,FVector Normal,int32 Count)
+{
+    if(!FApp::CanEverRender() || bTitle || !Shapes.IsValidIndex(0) || !Shapes[0]) return;
+    constexpr int32 Limit=24;
+    for(int32 I=0;I<Count;++I)
+    {
+        const int32 Index=NextChip;
+        NextChip=(NextChip+1)%Limit;
+        if(Index==Chips.Num())
+        {
+            auto* Part=NewObject<UStaticMeshComponent>(this);
+            Part->SetMobility(EComponentMobility::Movable);
+            Part->SetCanEverAffectNavigation(false);
+            Part->SetGenerateOverlapEvents(false);
+            Part->SetStaticMesh(Shapes[0]);
+            Part->SetCastShadow(false);
+            Part->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly);
+            Part->SetCollisionObjectType(ECC_PhysicsBody);
+            Part->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Part->SetCollisionResponseToChannel(ECC_WorldStatic,ECR_Block);
+            Part->SetLinearDamping(.38f);
+            Part->SetAngularDamping(1.8f);
+            Part->SetUseCCD(true);
+            if(Paint)
+            {
+                auto* Coat=Part->CreateDynamicMaterialInstance(0,Paint);
+                if(Coat) SetSurface(Coat,Index%2 ? 0x67402f : 0x92532f,false,false);
+            }
+            Part->SetWorldScale3D(FVector(.055+.018*(I%3),.039,.028));
+            Part->RegisterComponent();
+            Chips.Add(Part);
+            ChipLife.Add(0);
+        }
+        auto* Bit=Chips[Index].Get();
+        const double Angle=I*2.4+Index*.17;
+        const FVector Fan(FMath::Cos(Angle),FMath::Sin(Angle),0);
+        const FVector At=Origin+Normal*5.+Fan*6.;
+        Bit->SetWorldLocationAndRotation(FVector(At.X,At.Y,FMath::Max(At.Z,7.)),FRotator(0,Angle*57.,0),
+            false,nullptr,ETeleportType::TeleportPhysics);
+        Bit->SetVisibility(true);
+        Bit->SetSimulatePhysics(true);
+        Bit->SetPhysicsLinearVelocity(Normal*83.+Fan*(76.+19.*I)+FVector(0,0,192.+I*25.));
+        Bit->SetPhysicsAngularVelocityInDegrees(FVector(271.-45.*I,415.+I*64.,-318.+95.*I));
+        ChipLife[Index]=4.f;
+    }
+}
+
+void AWatchScene::AgeChips(float Dt,bool Clear)
+{
+    for(int32 I=0;I<Chips.Num();++I)
+    {
+        if(ChipLife[I]<=0) continue;
+        ChipLife[I]-=Dt;
+        if(!Clear && ChipLife[I]>0) continue;
+        Chips[I]->SetSimulatePhysics(false);
+        Chips[I]->SetVisibility(false);
+        ChipLife[I]=0;
+    }
+}
+
 void AWatchScene::Present(const Watch::Match& State, float DeltaSeconds, int32 Slot,bool bFront,uint32 PreviewSeed)
 {
     Viewer=Slot;
@@ -968,6 +1089,7 @@ void AWatchScene::Present(const Watch::Match& State, float DeltaSeconds, int32 S
     const bool Journey=!bFront && Seed!=0;
     const bool Relief=!bFront && State.wayline;
     const bool Changed=StageValley(Seed,Journey,Relief,DeltaSeconds);
+    AgeChips(DeltaSeconds,Changed || bFront);
     UpdateValley(State);
     if (GateVariants.Num() != 9 || PlotVariants.Num() != 2 || SpellSlots.Num()!=Watch::MagicArt::SwatchCount) return;
     for (int32 Lane = 0; Lane < 3; ++Lane)
@@ -1140,6 +1262,8 @@ void AWatchScene::LocalFeedback(const Watch::Match& Match, int32 Slot, const FVe
             if(Player.impact==1 && Along>MaxOut)
                 Muzzle=Eye+(Muzzle-Eye)*(MaxOut/Along);
             const FVector Segment=Eye+View.Vector()*Player.aimDistance*100.0-Muzzle;
+            if(Player.impact==1 && Player.aimDistance<35.f)
+                ScatterChips(Muzzle+Segment,-View.Vector(),4);
             ShotSpan=FMath::Max(0.f,float(Segment|View.Vector())>0 ? float(Segment.Size()) : 0.f);
             ShotDirection=Segment.GetSafeNormal(1e-6,View.Vector());
             constexpr uint32 Tints[] = {0xffbf77, 0xff6331, 0x68cef8, 0xba94ff};

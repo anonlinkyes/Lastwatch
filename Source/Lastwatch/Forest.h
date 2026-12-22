@@ -423,16 +423,16 @@ namespace Trees
     }
 }
 
-inline void Forest(FCanvasMesh& B)
+inline void Forest(FCanvasMesh& B,bool WestStreet=false)
 {
     using namespace Trees;
     // The closest trees stand between the gables. Keep lamps, the market,
     // watchtower and the open sightline through the arch free of foliage.
-    Hardwood(B,-9.8f,.25f,8.1f,Maple,false,true);
+    Hardwood(B,WestStreet ? -29.8f:-9.8f,.25f,8.1f,Maple,false,true);
     for (int32 Side : {-1,1})
     {
         const float S=float(Side);
-        Hardwood(B,-5.25f,Side>0?19.4f:14.54f*S,7.6f,Side<0?Aspen:Maple,true,true);
+        Hardwood(B,WestStreet?-2.74f:-5.25f,Side>0?19.4f:14.54f*S,7.6f,Side<0?Aspen:Maple,true,true);
         Hardwood(B,7.74f,14.33f*S,7.71f,Side<0?Birch:Maple,true,true);
         Hardwood(B,17.29f,15.48f*S,Side>0?9.68f:7.6f,Side>0?Aspen:Maple,false,true);
         Hardwood(B,28.98f,15.36f*S,Side<0?11.7f:8.6f,Side<0?Aspen:Maple,false,true);
@@ -448,15 +448,16 @@ inline void Forest(FCanvasMesh& B)
         {
             const float X=-17.4f+I*2.96f+B.Span(-.9f,.9f);
             const float Y=S*B.Span(24.5f,33.1f);
-            Spruce(B,X,Y,B.Span(7.11f,16.4f),0);
+            Spruce(B,X,Y+(WestStreet && X<30.f?S*5.f:0),B.Span(7.11f,16.4f),0);
         }
         for (int32 I=0; I<13; ++I)
         {
             const float X=-13.4f+I*5.63f+B.Span(-1.f,1.f);
             const float Y=S*B.Span(20.48f,23.65f);
             if (Side<0 && FMath::Abs(X-19.25f)<3.7f) continue;
-            if (I%3==0) Hardwood(B,X,Y,B.Span(7,12),I%2==0?Aspen:Maple,false,false);
-            else Spruce(B,X,Y,B.Span(7.23f,13.74f),1);
+            const float Line=Y+(WestStreet && X<30.f ? 7.f*S:0.f);
+            if (I%3==0) Hardwood(B,X,Line,B.Span(7,12),I%2==0?Aspen:Maple,false,false);
+            else Spruce(B,X,Line,B.Span(7.23f,13.74f),1);
         }
         for (int32 I=0; I<7; ++I)
         {
@@ -474,6 +475,6 @@ inline void Forest(FCanvasMesh& B)
         }
     }
     for (int32 I=0; I<14; ++I)
-        Spruce(B,B.Span(-23,-17),-21.f+I*3.22f,B.Span(7,15),1);
+        Spruce(B,B.Span(-23,-17)-(WestStreet?13.f:0.f),-21.f+I*3.22f,B.Span(7,15),1);
 }
 }

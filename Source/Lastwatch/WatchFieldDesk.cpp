@@ -295,7 +295,7 @@ void AWatchHUD::DrawField(AWatchController& PC,const UWatchParty& Party,const Wa
     if(PageNum==Pages::Armory)
     {
         Note(Bind(EWatchKey::Bench)+TEXT("   Open weapon bench"),TEXT("Build a schematic by day. Watch rank and shared relics unlock new designs. Fit long or short barrels and sights before leaving the bench."));
-        Note(Bind(EWatchKey::Swap)+TEXT("   Switch weapons"),TEXT("You can carry two. Changing weapons cancels an unfinished reload. Fitting a new weapon replaces the one in hand and stores its ammunition with it."));
+        Note(Bind(EWatchKey::Swap)+TEXT(" / Wheel   Switch weapons"),Bind(EWatchKey::Inspect)+TEXT(" inspects what you hold. Aim or attack to return. Switching cancels a reload. The bench replaces the weapon in hand and keeps its ammunition."));
         Note(Bind(EWatchKey::Aim)+TEXT("   Aim     /     ")+Bind(EWatchKey::Shoot)+TEXT("   Attack     /     ")+Bind(EWatchKey::Reload)+TEXT("   Reload"),TEXT("Head hits deal 1.5x damage, weaknesses 2x. A leg wound slows pursuit. Try the practice coat at gate A by day. Hits spend ammo and teach no skills."));
         Note(Bind(EWatchKey::Power)+TEXT("   Power     /     ")+Bind(EWatchKey::Speed)+TEXT("   Handling"),TEXT("Kills earn experience. Each rank gives one point. Handling speeds up reloading and melee recovery. Later points give smaller gains."));
         if(PC.GetNetMode()!=NM_Standalone)

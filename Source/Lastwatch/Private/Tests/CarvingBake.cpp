@@ -9,7 +9,9 @@
 #include "MeshDescription.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/Package.h"
@@ -156,7 +158,7 @@ struct FStock
         }
     }
 
-    bool Store(const FString& Name)
+    bool Store(const FString& Name,bool bUnit=true)
     {
         if(!bSound || Joins.Num()<8) return false;
         for(const FEdgeID Edge:Description.Edges().GetElementIDs())
@@ -179,13 +181,17 @@ struct FStock
         Mesh->SetLightingGuid();
         Mesh->SetLightMapCoordinateIndex(0);
         Mesh->GetNaniteSettings().bEnabled=false;
-        Mesh->GetStaticMaterials().Emplace(UMaterial::GetDefaultMaterial(MD_Surface),TEXT("Surface"),TEXT("Surface"));
+        for(const auto Id:Description.PolygonGroups().GetElementIDs())
+        {
+            const auto Slot=Attr.GetPolygonGroupMaterialSlotNames()[Id];
+            Mesh->GetStaticMaterials().Emplace(UMaterial::GetDefaultMaterial(MD_Surface),Slot,Slot);
+        }
         auto& Settings=Mesh->GetSourceModel(0).BuildSettings;
         Settings.bRecomputeNormals=false;
         Settings.bRecomputeTangents=false;
         Settings.bGenerateLightmapUVs=false;
         Settings.bUseHighPrecisionTangentBasis=true;
-        const int32 Triangles=Description.Triangles().Num();
+        const int32 Triangles=Description.Triangles().Num(),Vertices=Description.Vertices().Num();
         Mesh->CreateMeshDescription(0,MoveTemp(Description));
         Mesh->CommitMeshDescription(0);
         TArray<FText> Errors;
@@ -195,7 +201,7 @@ struct FStock
         Mesh->Build(Params);
         for(const FText& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("Model %s %s"),*Name,*Error.ToString());
         const auto Bounds=Mesh->GetBounds();
-        if(!Bounds.Origin.IsNearlyZero(.01) || !Bounds.BoxExtent.Equals(FVector(50.),.05))
+        if(bUnit && (!Bounds.Origin.IsNearlyZero(.01) || !Bounds.BoxExtent.Equals(FVector(50.),.05)))
         {
             UE_LOG(LogTemp,Error,TEXT("LASTWATCH WORKSHOP wrong bounds %s"),*Name);
             return false;
@@ -208,10 +214,70 @@ struct FStock
         Args.SaveFlags=SAVE_NoError;
         const bool bSaved=UPackage::SavePackage(Package,Mesh,*File,Args);
         UE_LOG(LogTemp,Display,TEXT("LASTWATCH WORKSHOP %s verts=%d triangles=%d saved=%d"),
-            *Name,Joins.Num(),Triangles,bSaved);
+            *Name,Vertices,Triangles,bSaved);
         return bSaved;
     }
 };
+
+// Tools/BlenderWorkshop.py exports the evaluated bevels and split normals.
+// This editor-only path shares the closed-edge validation of the original
+// carvings. Keep separate parts unwelded where stitches touch the leather.
+static bool BakeBlender(const FString& Name,float Scale)
+{
+    TArray<FString> Rows;
+    if(!FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("Workshop")/(Name+TEXT(".mesh")))))
+        return false;
+    FStock Stock;
+    TMap<FName,FPolygonGroupID> Slots;
+    FPoint Points[3];
+    int32 Corner=0;
+    for(const FString& Row:Rows)
+    {
+        if(Row.StartsWith(TEXT("m ")))
+        {
+            if(Corner || Row.Len()!=8) return false;
+            const FName Slot(*Row.Mid(2));
+            if(!Slots.Contains(Slot))
+            {
+                const auto Id=Slots.IsEmpty()?Stock.Group:Stock.Description.CreatePolygonGroup();
+                Slots.Add(Slot,Id);
+                Stock.Attr.GetPolygonGroupMaterialSlotNames()[Id]=Slot;
+            }
+            Stock.Group=Slots.FindChecked(Slot);
+            Stock.Joins.Reset();
+            continue;
+        }
+        TArray<FString> Values;
+        if(Slots.IsEmpty() || Row.ParseIntoArrayWS(Values)!=6) return false;
+        auto Triple=[&](int32 I)
+        {
+            return FVector3f(FCString::Atof(*Values[I]),FCString::Atof(*Values[I+1]),FCString::Atof(*Values[I+2]));
+        };
+        auto& P=Points[Corner++];
+        P.Position=Triple(0);
+        P.Normal=Triple(3).GetSafeNormal();
+        if(!P.Normal.IsNormalized() || P.Position.ContainsNaN()) return false;
+        P.Tangent=FMath::Abs(P.Normal.X)>.78f?FVector3f::RightVector:FVector3f::ForwardVector;
+        P.UV=FVector2f(P.Position.X*.59f+P.Position.Y,P.Position.Z+.37f*P.Position.X)*Scale;
+        P.Brightness=.94f+.04f*P.Normal.Z;
+        if(Corner==3)
+        {
+            Stock.Face(Points[0],Points[1],Points[2]);
+            Corner=0;
+        }
+    }
+    return !Corner && Stock.Description.Triangles().Num()>100 && Stock.Store(Name,false);
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchBlenderBake,"Lastwatch.Workshop.BakeBlender",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FWatchBlenderBake::RunTest(const FString&)
+{
+    if(!FApp::IsUnattended() || !FParse::Param(FCommandLine::Get(),TEXT("WatchBakeBlender"))) return true;
+    TestTrue(TEXT("West bell"),LastwatchWorkshop::BakeBlender(TEXT("SM_WestBell"),.006f));
+    TestTrue(TEXT("Mercy glove"),LastwatchWorkshop::BakeBlender(TEXT("SM_MercyGuard"),.11f));
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchCarvingBake,"Lastwatch.Workshop.BakeShapes",

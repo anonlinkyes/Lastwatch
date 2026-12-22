@@ -69,7 +69,9 @@ namespace Watch
 
         static int cell(float x, float y)
         {
-            if (!(x >= -6.f && x <= 31.f && y >= -11.f && y <= 11.f)) return -1;
+            if (!(x >= Wild::WestEnd && x <= 31.f && y >= -11.f && y <= 11.f)) return -1;
+            // Keep all existing survey bits and extend only the western edge.
+            x=std::max(-6.f,x);
             const int column = std::min(Columns - 1, int((x + 6.f) * Columns / 37.f));
             const int row = std::min(Rows - 1, int((y + 11.f) * Rows / 22.f));
             return row * Columns + column;

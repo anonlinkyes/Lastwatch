@@ -2,6 +2,7 @@
 #include "WatchGame.h"
 #include "WatchCollision.h"
 #include "Road.h"
+#include "Valley.h"
 #include "LandscapeRegions.h"
 #include "LetterCache.h"
 #include "MailRun.h"
@@ -238,6 +239,21 @@ namespace Watch::Foley
                 last={foe.x,foe.y,foe.attack,.14f+.22f*seed+(i%2 ? .5f:0.f),foe.kind,
                       foe.attack>0 && foe.attack<=.43f};
                 continue;
+            }
+            const float depth=match.seed ? Wild::burial(foe.x,foe.kind):0.f;
+            if(depth>0.f)
+            {
+                if(awake && seconds>=nextFissure && d<34.f && depth<=1.86f &&
+                    Wild::burial(last.x,foe.kind)>1.86f)
+                {
+                    out.add(Sound::GroundBreak,.85f*unit(1.f-d/35.f),pan(eye,foe.x,foe.y),
+                        1.12f-.14f*foe.kind,d/343.f);
+                    nextFissure=seconds+.21f;
+                }
+                last.x=foe.x;
+                last.y=foe.y;
+                last.attack=foe.attack;
+                continue; // Do not play fallback steps underneath the road.
             }
             const bool visible=(rendered&bit)!=0;
             const auto& boot=soles[i];
@@ -689,6 +705,8 @@ namespace Watch::Foley
             wildlife = seconds+1.14f;
             embers = breathe = threat = crushed = seconds;
             nextPace = nextEnemyAction = seconds;
+            nextFissure=seconds;
+            nextBearing=seconds+.62f;
             previousRange = 100;
             nextDrip = nextThunder = seconds;
             workshop=seconds+2.17f;
@@ -813,6 +831,8 @@ namespace Watch::Foley
         const bool shore = biome==Regions::Island;
         auto underfoot=[&](float wx,float wy)
         {
+            if(!road && Wild::westStreet(match.seed) && wx<-4.8f &&
+                (std::abs(wy)<1.67f || std::abs(wx+13.f)<1.28f)) return Sound::Boardwalk;
             const auto material=surface(wx,wy,road);
             if (material==Sound::Stone) return material;
             if (cold) return Sound::Snow;
@@ -829,6 +849,17 @@ namespace Watch::Foley
             out.water=std::max(out.water,.23f*bank);
         }
         const bool continuous=match.seed && !road && !restart && dt<=.4f && hp>0 && p.hp>0;
+        if(continuous && Wild::westStreet(match.seed) && seconds>=nextBearing && p.x<1.f)
+        {
+            const float fanX=p.x<-11.8f ? -16.1f:-7.55f;
+            const float fanY=p.y<0 ? -11.59f:11.59f;
+            const float d=range(eye,fanX,fanY);
+            const float weight=unit(1.f-d/15.f);
+            if(weight>0.f)
+                out.add(Sound::Bearing,weight*(dark?.36f:.58f),pan(eye,fanX,fanY),
+                    (fanX<-12.f?.86f:1.07f)+.12f*unit(weather.wind),d/343.f);
+            nextBearing=seconds+2.15f+.74f*std::sin(seconds*.67f);
+        }
         kitchenSong(seconds,eye,match,slot,continuous,out);
         backwater(eye,match,slot,continuous,out);
         const bool paidBlood=outcomes(seconds,eye,match,slot,!restart && !road && dt<=.4f && day==match.day,out);
@@ -1839,6 +1870,28 @@ namespace Watch::Foley
                 if(event.contact!=Collision::Material::None) { caseImpact(event); return; }
                 switch (event.sound)
                 {
+                    case Sound::Boardwalk:
+                        wood(0,random.between(118,159),.73f);
+                        noise(.002f,.003f,.028f,320,1.3f,.17f);
+                        wood(.057f,243,.31f);
+                        noise(.061f,.006f,.043f,1520,.74f,.046f);
+                        note(.021f,.019f,.056f,634,.022f,-.13f,390,.048f,19);
+                        break;
+                    case Sound::Bearing:
+                        noise(.002f,.06f,.23f,243,1.7f,.11f);
+                        note(.018f,.033f,.117f,563,.039f,.08f,392,.067f,13);
+                        metal(.054f,.31f,771,.08f);
+                        wood(.304f,149,.46f);
+                        metal(.463f,.19f,1674,.02f);
+                        noise(.437f,.082f,.241f,677,1.21f,.051f);
+                        break;
+                    case Sound::GroundBreak:
+                        noise(0,.027f,.136f,78,1.05f,.29f);
+                        noise(.052f,.031f,.119f,489,.87f,.115f);
+                        gravel(.088f,11,.308f,.144f,1203.f);
+                        note(.021f,.102f,.216f,184,.063f,.14f,79,.231f,8);
+                        gravel(.266f,6,.297f,.052f,3212.f);
+                        break;
                     case Sound::Scald:
                     case Sound::ColdSplit:
                     case Sound::FlashFlame:

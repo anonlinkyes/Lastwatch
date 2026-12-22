@@ -5,7 +5,7 @@ FWatchKeys::FWatchKeys() : Keys{
     EKeys::W, EKeys::S, EKeys::A, EKeys::D, EKeys::LeftShift, EKeys::SpaceBar, EKeys::LeftControl,
     EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::R, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
     EKeys::E, EKeys::N, EKeys::Z, EKeys::X, EKeys::C, EKeys::G, EKeys::H, EKeys::Enter,
-    EKeys::M,EKeys::B,EKeys::Q,EKeys::F,EKeys::V,EKeys::Tab,EKeys::P
+    EKeys::M,EKeys::B,EKeys::Q,EKeys::F,EKeys::V,EKeys::Tab,EKeys::P,EKeys::I
 } {}
 
 // These names are also the keys in existing LastwatchControls.ini files.
@@ -18,7 +18,8 @@ static const TCHAR* SavedBindingName(int32 Index)
         TEXT("Frost rounds"), TEXT("Thunder rounds"), TEXT("Interact"), TEXT("Vote for night"),
         TEXT("Power perk"), TEXT("Reload perk"), TEXT("Bond"), TEXT("Train Guard"),
         TEXT("Train Scout"), TEXT("Vote to restart"),
-        TEXT("Field Slate"), TEXT("Weapon bench"), TEXT("Swap weapons"), TEXT("Cast"), TEXT("Cycle spell"), TEXT("Field guide"), TEXT("Spellbook")
+        TEXT("Field Slate"), TEXT("Weapon bench"), TEXT("Swap weapons"), TEXT("Cast"), TEXT("Cycle spell"), TEXT("Field guide"), TEXT("Spellbook"),
+        TEXT("Inspect weapon")
     };
     static_assert(UE_ARRAY_COUNT(Labels) == FWatchKeys::Count);
     return Labels[Index];
@@ -154,9 +155,9 @@ bool FWatchKeys::Load(const FString& Filename, int32& Sensitivity, int32& Volume
         FString Value;
         if (File.GetString(TEXT("Lastwatch.Keys"), SavedBindingName(I), Value))
             Candidate.Keys[I] = FKey(FName(*Value));
-        else if(I==int32(EWatchKey::Arts) && Used.Contains(Candidate.Keys[I]))
+        else if(I>=int32(EWatchKey::Arts) && Used.Contains(Candidate.Keys[I]))
         {
-            // A pre-spellbook profile may already use P. Preserve everyone's
+            // An older profile may already use P or I. Preserve everyone's
             // chosen keys and put the new action on the first free letter.
             for(const TCHAR Character:FString(TEXT("YUIOLKJTRFGHZXCVBNMQWEASDP")))
             {

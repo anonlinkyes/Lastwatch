@@ -168,6 +168,7 @@ namespace Detail
 
         TArray<FStereo> Mix;
         Mix.SetNumZeroed(Rapid ? Frame(.742f) : ReportFrames);
+        FFieldTakes::Get().Report(Pressure,Id,Caliber,Barrel,V);
         Muzzle(Mix,Pressure,Barrel,Rng,Gun.family==Family::Rifle);
         for (int32 I=0; I<Action.Num(); ++I)
         {
@@ -186,6 +187,7 @@ namespace Detail
             Feed.OpenAction(Mix,Held,Action,Cycle.rear);
         }
         Reflections(Mix,Pressure,Rng);
+        FFieldTakes::Get().Returns(Mix,Id,Barrel,V);
         Finish(Mix,PCM);
     }
 

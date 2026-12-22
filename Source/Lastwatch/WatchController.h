@@ -73,6 +73,8 @@ private:
     uint8 SeenTrigger = 0;
     float SendIn = 0.f;
     FRifleMotion Rifle;
+    float InspectTime=0.f;
+    int32 InspectWeapon=INDEX_NONE;
     Watch::View::FPeer PeerView;
     Watch::FStockClearance CoverPose;
     Watch::ArsenalArt::FPickTurn PickTurn;
@@ -171,6 +173,9 @@ private:
     void MotionStudy();
     void SampleMotion(const Watch::Player& Local);
     int32 StudyFrame = 0, CatchShot = 0;
+    uint32 WorkshopChecks=0;
+    int32 EntryFrames=0;
+    double ChipPeak=0;
     int32 HandlingShot=0, HandlingChecks=0;
     float HandlingMin=0.f, HandlingMax=0.f;
     bool bCatchRan=false, bCatchError=false;

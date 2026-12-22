@@ -362,7 +362,7 @@ void Match::move(int slot, float dx, float dy)
             if (gates[lane] && std::abs(y-laneY(lane)) < 2.52f && std::abs(x-10) < .62f) return false;
         return true;
     };
-    float x = std::clamp(p.x + dx, -6.f, 31.f), y = std::clamp(p.y + dy, -11.f, 11.f);
+    float x = std::clamp(p.x + dx, Wild::westLimit(seed), 31.f), y = std::clamp(p.y + dy, -11.f, 11.f);
     const float oldX = p.x, oldY = p.y;
     if (seed) Wild::pushOut(map,x,y);
     if (clear(x,p.y)) p.x = x;
@@ -1058,14 +1058,18 @@ namespace
         const float vx = std::cos(yaw*Degrees)*std::cos(pitch*Degrees);
         const float vy = std::sin(yaw*Degrees)*std::cos(pitch*Degrees);
         const float vz = std::sin(pitch*Degrees);
-        const float eye = p.eyeZ();
+        const float originZ = p.eyeZ();
         Contact hit;
-        const auto cover=Collision::sweep(m,p.x,p.y,eye,vx*reach,vy*reach,vz*reach);
+        const auto cover=Collision::sweep(m,p.x,p.y,originZ,vx*reach,vy*reach,vz*reach);
         hit.distance=cover.fraction*reach;
         hit.blocked=cover.hit();
         const float limit=hit.distance;
         const auto test=[&](int index,float x,float y,float facing,int kind,bool planted)
         {
+            const float depth=index>=0 && m.seed ? Wild::burial(x,kind) : 0.f;
+            if(depth>=2.65f && kind!=2) return;
+            if(depth>=3.65f) return;
+            const float eye=originZ+depth;
             const float dx=p.x-x,dy=p.y-y;
             const float c=std::cos(facing*Degrees),s=std::sin(facing*Degrees);
             const auto sphere=[&](const Target& w)

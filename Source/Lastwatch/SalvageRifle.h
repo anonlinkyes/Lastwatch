@@ -509,11 +509,20 @@ inline void gloves(Brush& b)
     using namespace Leather;
     using V=FVector;
     Pen G{b};
-    const auto PalmShell=form(G,Sculpt::GlovePalm,V(434,-62,-120),V(489,-34,-62),
-                              V(-.09,-1,.13),51,82,Chestnut);
+    const auto PalmShell=form(G,Sculpt::GlovePalm,V(433,-62,-124),V(491,-34,-57),
+                              V(-.09,-1,.13),55,85,Chestnut);
     gusset(G,PalmShell);
-    form(G,Sculpt::ThumbWeb,V(446,-41,-73),V(534,-29,-64),V(0,-.8,-.62),39,42,Dark);
-    form(G,Sculpt::ThumbWeb,V(449,-51,-87),V(475,-43,-42),V(-.65,-1,0),33,43,Chestnut);
+    // Fill the heel under the little finger and taper the web toward the
+    // thumb. The reinforcement crosses the palm behind the flexion line.
+    form(G,Sculpt::ThumbWeb,V(447,-44,-77),V(531,-30,-64),V(0,-.8,-.62),37,43,Dark);
+    form(G,Sculpt::ThumbWeb,V(445,-49,-96),V(477,-43,-41),V(-.65,-1,0),37,45,Chestnut);
+    const auto Patch=form(G,Sculpt::ThumbWeb,V(453,-47,-72),V(526,-37,-69),V(0,-.51,-.88),35,42,Saddlery);
+    for(int I=0;I<6;++I)
+    {
+        const double T=-.32+I*.114;
+        Patch.thread(G,.18,T,.18,T+.061,1.48f,Thread);
+    }
+    form(G,Sculpt::ThumbWeb,V(448,-56,-104),V(457,-25,-64),V(-1,-.28,-.16),33,39,Chestnut);
 }
 
 // Seat the thumb on the rim. The soft patch projects from the inside at
@@ -523,7 +532,7 @@ inline void thumb(Brush& b)
     using namespace Leather;
     using V=FVector;
     Pen G{b};
-    const V Base(466.7,-44.9,-48.7), Bend(484,-40,-30), End(512,-36.7,-21.6);
+    const V Base(466.7,-44.9,-48.7), Bend(485,-43,-31), End(512,-36.7,-21.6);
     const auto Joint=digit(G,Base,Bend,V(-.12,-1,.04),28,27,Chestnut);
     Joint.thread(G,-.239,-.19,-.229,.18,1.8f,Welt);
     Joint.thread(G,-.21,.17,.14,.18,1.9f,Oil);
@@ -539,8 +548,12 @@ inline void knuckles(Brush& b)
     Pen G{b};
     for (int I=0;I<4;++I)
     {
-        const double X=460.2+19.85*I, D=I==0 ? 17.6:I==3 ? 18.7:19.9;
-        const auto Joint=digit(G,V(X,-25.8,-63),V(X,22.25,-57.5),V(0,0,-1),D,20,Chestnut);
+        const double X=460.2+19.85*I, D=I==0 ? 16.4:I==3 ? 18.2:19.4;
+        const double Arch=I==0 ? -3.4 : I==3 ? -1.4 : 0.;
+        const auto Joint=digit(G,V(X+(1.5-I)*1.3,-25.8,-63),V(X,22.25+Arch,-57.5),V(0,0,-1),D,20,Chestnut);
+        // Raised, stitched leather over each proximal joint.
+        const auto Guard=form(G,Sculpt::FingerPad,V(X,-24,-70),V(X,7+Arch,-68),V(0,0,-1),10,D*.89,Dark);
+        Guard.thread(G,-.25,.14,.25,.14,1.25f,Welt);
         Joint.thread(G,-.279,-.143,.23,-.155,1.7f,Oil);
         Joint.thread(G,-.23,.205,.201,.205,1.46f,Polish);
     }
@@ -561,15 +574,17 @@ inline void fingers(Brush& b,bool tips)
         }
         // Keep the contact row level under the tray, with the little
         // finger tucked and the longer two leading the reach for wood.
-        const double L=I==0 ? 7.6:I==1 ? 13.6:I==2 ? 17.5:14.2;
-        const double Curl=I==0 ? 2.25:I==1 ? 1.1:I==2 ? .35:0.;
-        const V Base(X,22.25,-57.5), Bend(X,36.05,-32), End(X,35.55-Curl,-32+L);
-        digit(G,Base,Bend,V(0,1,-.49),D,19.3,Chestnut);
-        const auto Pad=digit(G,Bend,End,V(0,1,0),D-.35,18.1,Saddlery,true);
+        const double L=I==0 ? 8.:I==1 ? 13.2:I==2 ? 17.5:14.1;
+        const double Arch=I==0 ? -3.4 : I==3 ? -1.4 : 0.;
+        const double Curl=I==0 ? 3.7:I==1 ? 2.5:I==2 ? 1.15:.3;
+        const V Base(X,22.25+Arch,-57.5), Bend(X,36.05+Arch*.46,-32+Arch),
+            End(X+(I-1.5)*1.65,35.55-Curl,-32+L+Arch);
+        digit(G,Base,Bend,V(0,1,-.49),D-.7,19.3,Chestnut);
+        const auto Pad=digit(G,Bend,End,V(0,1,0),D-1.65,17.8,Saddlery,true);
         tipSeam(G,Pad);
         // The compressed joint rests against the lower rail. The
         // rounded end curls beyond it.
-        G.oval(float(X),36.05f,-32,float(D)-.2f,19.8f,16.2f,Chestnut);
+        G.oval(float(X),float(Bend.Y),float(Bend.Z),float(D)-1.f,19.3f,15.9f,Chestnut);
     }
 }
 

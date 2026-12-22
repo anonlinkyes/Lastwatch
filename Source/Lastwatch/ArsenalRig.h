@@ -106,7 +106,7 @@ inline FVector shootingWrist(const FSockets& S)
 
 inline FVector handle(const FSockets& S,float X,float Y=0,float Z=0)
 {
-    return S.grip+S.primaryFrame.RotateVector(FVector(.1*X,.1*Y,.1*Z));
+    return S.support+S.primaryFrame.RotateVector(FVector(.1*X,.1*Y,.1*Z));
 }
 
 inline float reach(int Id)
@@ -126,7 +126,10 @@ inline void melee(FSockets& S,int Id)
         case 14: S.primaryFrame=FRotator(17,-5,17); Spacing=302; break;
         default: S.primaryFrame=FRotator(40,1,26); Spacing=225; break;
     }
-    S.support=handle(S,Spacing);
+    // Preserve the tool drawing's origin and impact path. The left hand now
+    // owns that anchor and the right takes the second station on the haft.
+    S.support=S.grip;
+    S.grip=handle(S,Spacing);
     S.supportFrame=S.primaryFrame;
     S.muzzle=handle(S,reach(Id),0,Id==13 ? 86.f : 0.f);
     S.pivot=Id==12 ? handle(S,444,0,-151) :
@@ -420,7 +423,7 @@ inline FTransform strike(const FSockets& S,int Id,float Phase,float Delay,float 
     // view, and carry the same arc into the arrested follow-through.
     const FVector Hand=bPike ? FVector(58,8,-14) : bHammer ? FVector(47,8,-18) :
                        bSaber ? FVector(51,5,-12) : FVector(46,6+8*Pick,-16);
-    const FVector Edge=S.pivot-S.grip;
+    const FVector Edge=S.pivot-S.support;
     const double Forward=FMath::Sqrt(FMath::Max(1.,Edge.SizeSquared()-Hand.Y*Hand.Y-Hand.Z*Hand.Z));
     const FVector Ray(Forward,-Hand.Y,-Hand.Z);
     const FQuat Contact=FQuat::FindBetweenNormals(Edge.GetSafeNormal(),Ray.GetSafeNormal());
@@ -429,7 +432,7 @@ inline FTransform strike(const FSockets& S,int Id,float Phase,float Delay,float 
     const float Wind=ease(0,.31f*Hit,Phase);
     const float Recover=ease(1.69f*Hit,1,Phase);
     FQuat Q=FQuat::Slerp(FQuat::Identity,Ready,Wind);
-    FVector At=S.grip+Pull*Wind;
+    FVector At=S.support+Pull*Wind;
     if (Phase>=.31f*Hit)
     {
         const FQuat End=FRotator(bPike ? -2 : bSaber ? -11 : -25,
@@ -443,7 +446,7 @@ inline FTransform strike(const FSockets& S,int Id,float Phase,float Delay,float 
         const float U=FMath::Clamp((Phase-Hit)/(.69f*Hit),-1.f,1.f);
         const float D=FMath::Abs(U);
         const double Weight=U*FMath::Square(1.f-D);
-        const FVector Ahead=S.grip+Pull;
+        const FVector Ahead=S.support+Pull;
         const FVector From=(Ready*Contact.Inverse()).ToRotationVector();
         const FVector To=End.ToRotationVector();
 
@@ -460,9 +463,9 @@ inline FTransform strike(const FSockets& S,int Id,float Phase,float Delay,float 
         Q=FQuat::MakeFromRotationVector(Turn)*Contact;
     }
     Q=FQuat::Slerp(Q,FQuat::Identity,Recover);
-    At=FMath::Lerp(At,S.grip,double(Recover));
+    At=FMath::Lerp(At,S.support,double(Recover));
     At.Z-=6.*FMath::Sin(UE_PI*Recover);
-    return FTransform(Q,At-Q.RotateVector(S.grip));
+    return FTransform(Q,At-Q.RotateVector(S.support));
 }
 
 inline void longGrip(FArmPose& Out,const FSockets& S,int Id,float Phase,float Clock,
@@ -470,7 +473,7 @@ inline void longGrip(FArmPose& Out,const FSockets& S,int Id,float Phase,float Cl
 {
     const float Flip=Id==12 ? FMath::Clamp(PickBlend,0.f,1.f) : 0.f;
     const float Loose=4.f*Flip*(1.f-Flip);
-    const FTransform Shaft(S.primaryFrame,S.grip);
+    const FTransform Shaft(S.primaryFrame,S.support);
     const FTransform Roll=Flip>0 ? localTurn(Shaft,FVector::ZeroVector,FRotator(0,0,180.f*Flip)) :
         FTransform::Identity;
     FSockets Tool=S;
@@ -507,7 +510,7 @@ inline void longGrip(FArmPose& Out,const FSockets& S,int Id,float Phase,float Cl
     // Keep both gloves wrapped around the same shaft throughout the arc.
     // The guide hand slides down a little as the pike lunges forward.
     if (Id==14)
-        Out.Palm=FTransform(S.primaryFrame.RotateVector(FVector(-7.*FMath::Sin(UE_PI*Phase),0,0)));
+        Out.Palm=FTransform(S.primaryFrame.RotateVector(FVector(7.*FMath::Sin(UE_PI*Phase),0,0)));
     const FVector At=Out.Palm.TransformPosition(S.wrist);
     Out.Sleeve=sleeve(At,Held.InverseTransformPosition(S.elbow));
     const float Air=FMath::Sin(UE_PI*Phase);

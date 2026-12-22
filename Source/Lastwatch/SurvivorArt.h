@@ -3,6 +3,7 @@
 #include "WorldArt.h"
 #include "KeeperArt.h"
 #include "HouseFronts.h"
+#include "Valley.h"
 #include <cmath>
 #include <cstddef>
 
@@ -517,13 +518,13 @@ namespace Salvage
     }
 }
 
-inline void buildings(Brush& B)
+inline void buildings(Brush& B,bool West=false)
 {
     using namespace Salvage;
     // Use the former building pads between the trees. The cook tent also
     // takes the place of the bright striped market behind Mira.
-    shack(B,-10.802f,-5.046f,9,1,1.f);
-    shack(B,-11.273f,4.716f,-5,2,1.07f);
+    shack(B,West?-25.1f:-10.802f,-5.046f,9,1,1.f);
+    shack(B,West?-25.4f:-11.273f,4.716f,-5,2,1.07f);
     shelter(B,2.88f,-15.37f,90,true);
     shack(B,12.046f,-16.443f,94,3,1.f);
     shack(B,22.337f,-16.627f,99,4,1.056f);
@@ -535,7 +536,7 @@ inline void buildings(Brush& B)
 
 // The fence follows the existing walk limits. Lanterns hang on rough posts
 // at the old light positions. There is no overhead bunting or gate lintel.
-inline void boundary(Brush& B)
+inline void boundary(Brush& B,bool West=false)
 {
     using namespace Salvage;
     auto Rail = [&](float X,float Y,float Length,int Bays,float Turn,int Seed)
@@ -578,7 +579,12 @@ inline void boundary(Brush& B)
     };
     Rail(-6.49f,-11.48f,37.96f,14,0,7);
     Rail(-6.49f,11.48f,37.96f,14,0,5);
-    Rail(-6.49f,-11.48f,22.96f,9,90,12);
+    if(West)
+    {
+        for(float Side : {-1.f,1.f}) Rail(-20.49f,11.48f*Side,14.f,6,0,Side>0?9:6);
+        Rail(-20.49f,-11.48f,22.96f,9,90,12);
+    }
+    else Rail(-6.49f,-11.48f,22.96f,9,90,12);
     for (int Side : {-1,1})
     {
         const float S=float(Side);
@@ -994,12 +1000,120 @@ inline void well(Brush& B)
     B.tube(.842f,.163f,.209f,.157f,.157f,.016f,Char,0,6);
 }
 
+// A second row of homes built above the old flood line. Reuse the town
+// palette so distant windows and boards share the existing draw batches.
+inline void upperHouses(Brush& B)
+{
+    using namespace Salvage;
+    constexpr float Lots[]={-18.8f,-10.7f,-2.4f,6.f,13.8f,24.1f};
+    for(int Side : {-1,1})
+    for(int Lot=0;Lot<6;++Lot)
+    {
+        const int N=(Side>0?3:0)+Lot;
+        const auto Start=B.pieces.size();
+        const float Eaves=5.15f+.56f*((N*5)%4),Pitch=26.f+3.f*(N%3);
+        const float Peak=Eaves+2.82f*std::tan(Pitch*Radians);
+        const auto Roof=N%3==1 ? Zinc : N%3==2 ? Petrol : Rust;
+        B.box(0,0,1.3f,4.94f,5.27f,3.4f,Fieldstone);
+        B.box(0,0,Eaves*.5f,4.73f,5.16f,Eaves,board(N));
+        for(int J=-2;J<=2;++J)
+        {
+            B.box(2.4f,J*1.24f,Eaves*.5f,.21f,.17f,Eaves,Beam);
+            const float Top=Peak-std::abs(J)*.95f*std::tan(Pitch*Radians);
+            B.box(2.36f,J*.95f,(Top+Eaves)*.5f,.12f,.96f,Top-Eaves,Oak);
+        }
+        for(float S : {-1.f,1.f})
+        {
+            const float Width=3.17f/std::cos(Pitch*Radians);
+            const float Height=Peak-1.55f*std::tan(Pitch*Radians);
+            B.box(0,S*1.55f,Height,5.97f,Width,.135f,Roof,0,0,S*Pitch);
+            B.box(3.f,S*1.55f,Height,.14f,Width,.23f,Beam,0,0,S*Pitch);
+            for(int K=-2;K<=2;++K)
+                B.box(K*1.13f,S*1.55f,Height+.09f,.064f,Width,.073f,Iron,0,0,S*Pitch);
+            const float Z=Eaves-1.15f;
+            B.box(2.54f,S*1.34f,Z,.17f,1.42f,1.57f,Char);
+            B.box(2.64f,S*1.34f,Z,.064f,1.20f,1.37f,Wick,0,0,0,true);
+            B.box(2.7f,S*1.34f,Z,.1f,1.34f,.10f,Beam);
+            B.box(2.7f,S*1.34f,Z,.1f,.085f,1.51f,Beam);
+            B.box(2.75f,S*1.34f,Z-.74f,.51f,1.55f,.12f,Fir);
+            strut(B,2.46f,0,Eaves-2.3f,2.46f,S*2.55f,2.12f,.18f,Beam);
+        }
+        B.box(0,0,Peak,6.28f,.28f,.20f,Beam);
+        B.box(2.48f,0,Eaves,.22f,5.62f,.25f,Beam);
+        B.box(2.48f,0,Eaves-2.3f,.22f,5.62f,.19f,Beam);
+        const float Flue=N%2 ? -1.7f:1.44f;
+        B.tube(-.63f,Flue,Peak,.38f,.38f,3.4f,Iron);
+        B.cone(-.63f,Flue,Peak+1.8f,.7f,.7f,.28f,Zinc);
+        place(B,Start,Lots[Lot]+Side*.46f,Side*(24.3f+(N%2)*.84f),-Side*(88.f+3.f*(N%3)));
+    }
+}
+
+inline constexpr float Crossings[]={-18.8f,-12.25f,-5.85f};
+
+inline void westStreet(Brush& B)
+{
+    using namespace Salvage;
+    // The old flood market was rebuilt on a plank causeway. Keep each
+    // support beyond the rail, leaving the aisles and crossroads open.
+    shack(B,-7.5f,-16.4f,88,7,.93f);
+    shelter(B,-16.1f,-15.5f,93,false);
+    shelter(B,-7.55f,15.6f,-87,true);
+    shack(B,-16.2f,16.6f,-94,8,1.02f);
+    upperHouses(B);
+    shack(B,-25.4f,-13.04f,24,9,.94f);
+    shelter(B,-25.6f,12.86f,-18,true);
+    cistern(B,-23.2f,15.7f);
+    for(int Plank=0;Plank<52;++Plank)
+    {
+        const float X=-19.84f+Plank*.292f;
+        B.box(X,0,.014f,.282f,3.4f+.08f*(Plank%4),.043f,board(Plank+5),.31f*(Plank%5-2));
+        for(float Side : {-1.f,1.f})
+        {
+            B.box(X,Side*1.43f,.039f,.026f,.031f,.008f,Iron);
+            if(Plank%4==0)
+                B.box(X,Side*1.87f,.022f,1.134f,.213f,.112f,Plank%3==0?Fieldstone:Slate);
+        }
+    }
+    for(float Side : {-1.f,1.f})
+    {
+        B.box(-13.f,Side*6.45f,.003f,3.4f,9.17f,.016f,0x927454);
+        for(int I=0;I<31;++I)
+            B.box(-13.f+.08f*(I%4),Side*(2.1f+.278f*I),.021f,2.46f,.23f,.04f,board(I+3),I%5-2.f);
+        for(float X : Crossings)
+        {
+            B.box(X,Side*11.68f,2.46f,.19f,.21f,4.92f,Beam);
+            B.box(X,Side*11.19f,4.34f,.145f,1.7f,.125f,Oak);
+            lamp(B,X,Side*10.59f,3.9f);
+            strut(B,X,Side*11.65f,3.33f,X,Side*10.92f,4.36f,.09f,Fir);
+            B.box(X,Side*10.88f,3.09f,.13f,1.83f,.12f,Beam);
+            strut(B,X,Side*11.65f,2.37f,X,Side*10.78f,3.09f,.12f,Iron);
+        }
+        // Paired belt-driven fans ventilate the smokehouse and forge.
+        for(float X : {-16.1f,-7.55f})
+        {
+            B.box(X,Side*12.18f,2.34f,.26f,.27f,4.68f,Beam);
+            B.box(X,Side*12.18f,3.89f,1.7f,.24f,.21f,Oak);
+            B.box(X,Side*11.94f,3.98f,.29f,.75f,.29f,Iron);
+            strut(B,X-.94f,Side*12.18f,2.1f,X,Side*12.18f,3.87f,.12f,Oak);
+        }
+    }
+    for(float X : Crossings)
+    for(int N=0;N<26;++N)
+    {
+        const float Y=-11.7f+N*.9f;
+        const auto High=[](float T){return 3.72f+T*T*.00485f;};
+        strut(B,X,Y,High(Y),X,Y+.9f,High(Y+.9f),.023f,Iron);
+    }
+}
+
 inline void landscape(Brush& B,unsigned Seed=0)
 {
     Woodcut::Scatter Scatter;
     Woodcut::terrain(B,Scatter,Seed);
-    buildings(B);
-    boundary(B);
+    const bool West=Wild::westStreet(Seed);
+    buildings(B,West);
+    boundary(B,West);
+    if(West) westStreet(B);
     road(B);
 }
 

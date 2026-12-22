@@ -95,7 +95,7 @@ namespace SurvivalDetail
         float best = limit*limit;
         for (const auto& enemy : game.enemies)
         {
-            if (!enemy.alive) continue;
+            if (!enemy.alive || (game.seed && enemy.x>32.1f)) continue;
             const float dx = enemy.x-shooter.x, dy = enemy.y-shooter.y;
             const float distance = dx*dx + dy*dy;
             if (distance < best) { best = distance; target = &enemy; }
@@ -212,13 +212,22 @@ inline const char* SurvivalThreats()
     if (game.phase != Phase::Night || game.remaining() || game.spawned)
         return "A quiet opening was mistaken for clearing a wave";
     frames(game,10);
-    if (game.spawned != 1 || game.enemies[0].x < 32 || !game.enemies[0].mind.roaming ||
-        !aim(game,0,50.f) || game.remaining() != 0)
-        return "The first arrival must come from outside town and be vulnerable to a precision shot";
+    if (game.spawned != 1 || game.enemies[0].x < 34.1f || !game.enemies[0].mind.roaming)
+        return "The first arrival must begin under the outer approach";
+    const auto& first=game.enemies[0];
+    // Reserve one empty interval after the climb. A second walker can
+    // otherwise arrive while the first is still under the track.
+    game.spawnTimer+=3.f;
+    const float angle=std::atan2(first.y,first.x-game.players[0].x)*57.29578f;
+    if(!game.fire(0,angle,0) || game.players[0].impact==2)
+        return "A shot must pass above the unexposed arrival";
+    for(int frame=0;frame<300 && first.x>32.1f;++frame) frames(game,1);
+    if (first.x>32.1f || !aim(game,0,50.f) || first.alive)
+        return "The first arrival must surface and become vulnerable to a precision shot";
     frames(game,20);
     if (game.phase != Phase::Night || game.remaining() || game.nightLeft <= 0)
         return "A quiet interval after a kill must not end a timed night";
-    frames(game,180);
+    frames(game,360);
     if (game.spawned < 2 || !game.remaining()) return "No new arrivals after the road fell quiet";
 
     // Same starting distance, different movement. Leave sight range intact

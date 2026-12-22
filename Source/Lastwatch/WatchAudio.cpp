@@ -16,6 +16,8 @@
 #include "GameFramework/Actor.h"
 #include "Math/RandomStream.h"
 #include "Misc/App.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/EngineVersionComparison.h"
 #include "Misc/ScopeLock.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -136,6 +138,8 @@ namespace Detail
             Strength*=.69f;
         }
     }
+
+#include "RecordedLayers.inl"
 
     static void AddMechanism(TArray<FStereo>& Mix, int32 Caliber, int32 Stage, FRandomStream& Rng,
                              int32 Id = 0, int32 Barrel = 0, float Duration = 0.f, bool bEmpty = false)
@@ -276,18 +280,18 @@ namespace Detail
                     const float X=float(I-First)/(Last-First);
                     const float Arc=4.f*X*(1.f-X);
                     if((I&255)==0) Rub=Rng.FRandRange(.53f,1.f);
-                    Track[I]+=Level*Arc*Arc*Rub*(Cloth.Next(Noise(Rng))+.37f*Weave.Next(Noise(Rng)));
+                    Track[I]+=Level*Arc*Arc*Rub*(.62f*Cloth.Next(Noise(Rng))+.16f*Weave.Next(Noise(Rng)));
                 }
             };
             if(Stage==0)
             {
                 // Stow and retrieve below frame. The soft rim at the mouth
                 // of the pouch sits between the two fabric movements.
-                WeavePass(.005f,.118f,.021f);
-                WeavePass(.170f,.310f,.039f);
-                Clack(Track,Rng,.288f*Duration,.207f,577.f*Pitch);
+                WeavePass(.029f,.109f,.014f);
+                WeavePass(.189f,.310f,.030f);
+                Clack(Track,Rng,.288f*Duration,.169f,577.f*Pitch);
                 Settle(Track,Rng,.288f*Duration,.27f,Pitch);
-                WeavePass(.282f,.431f,.048f);
+                WeavePass(.311f,.426f,.032f);
                 Clack(Track,Rng,.354f*Duration,.152f,1067.f*Pitch);
             }
             else if(Stage==1) WeavePass(.052f,.161f,.026f);
@@ -304,6 +308,7 @@ namespace Detail
                 Track[I]+=U*U*(.014f*Cloth.Next(Noise(Rng))+.007f*Buckle.Next(Noise(Rng)));
             }
         }
+        FFieldTakes::Get().Fit(Track,Id,Stage,bTimed ? Duration:0.f,Pitch,bEmpty,Rng);
         for (int32 I=0; I<Track.Num(); ++I)
         {
             const float Side=Stage==3 ? .08f : Stage==0 ? .03f-.19f*I/Track.Num() :
@@ -641,12 +646,14 @@ namespace Detail
         TArray<float> Dry;
         MakeBlast(Dry, Caliber, Barrel, Rng);
         RiflePressure(Dry,Caliber,Barrel,16493+157*Caliber+41*Barrel+179*Variation);
+        FFieldTakes::Get().Report(Dry,0,Caliber,Barrel,Variation);
         TArray<FStereo> Mix;
         Mix.SetNumZeroed(ReportFrames);
         Muzzle(Mix,Dry,Barrel,Rng,true);
         TArray<FStereo> Outside;
         Outside.SetNumZeroed(ReportFrames);
         Reflections(Outside, Dry, Rng);
+        FFieldTakes::Get().Returns(Outside,0,Barrel,Variation);
         AddMechanism(Mix, Caliber, 3, Rng, 0, Barrel);
         Feed.Capture(Mix,Dry);
         for(int32 I=0;I<ReportFrames;++I)
@@ -673,10 +680,54 @@ namespace Detail
         }
     }
 
+    // Short, local gestures. Pre-render them into the same bank as the
+    // action so opening a menu never performs file I/O or starts a new mix.
+    static void MakeTouch(FWatchAudio::ETouch Gesture,TArray<int16>& Output)
+    {
+        using E=FWatchAudio::ETouch;
+        FRandomStream Rng(31019+int32(Gesture)*313);
+        const bool Page=Gesture==E::Open || Gesture==E::Fold;
+        const bool Tick=Gesture==E::Tab;
+        const float Length=Tick?.103f:Page?.255f:.313f;
+        TArray<float> Cloth;
+        Cloth.SetNumZeroed(Frame(Length));
+        FBand Grain(Tick?1800.f:Page?2500.f:942.f,.84f),Hide(286.f,1.7f);
+        for(int32 I=0;I<Cloth.Num();++I)
+        {
+            const float T=float(I)/Cloth.Num();
+            const float Press=FMath::Square(4*T*(1-T))*(1.f-T);
+            const float Drag=.71f+.23f*FMath::Sin(43*T)+.17f*FMath::Sin(139*T);
+            Cloth[I]=Press*Drag*((Page?.091f:.038f)*Grain.Next(Noise(Rng))+.051f*Hide.Next(Noise(Rng)));
+        }
+        if(Tick || Page)
+        {
+            const float At=Gesture==E::Fold?.165f:.002f;
+            Clack(Cloth,Rng,At,.32f,Tick?1403.f:698.f);
+            Clack(Cloth,Rng,At+.011f,.18f,Tick?945.f:480.f);
+            Mode(Cloth,Frame(At),Tick?938.f:336.f,.026f,.068f);
+        }
+        else
+        {
+            const float At=Gesture==E::Turn?.084f:.016f;
+            Mode(Cloth,Frame(At),Gesture==E::Grip ? 157.f:221.f,.032f,.061f);
+            Clack(Cloth,Rng,At,.18f,Gesture==E::Return?727.f:482.f);
+            Slide(Cloth,Rng,At+.006f,At+.137f,.027f);
+        }
+        TArray<FStereo> Mix;
+        Mix.SetNumZeroed(Cloth.Num());
+        for(int32 I=0;I<Cloth.Num();++I)
+        {
+            const float Pan=Tick?0.f:(Gesture==E::Return?-.3f:.3f)*(float(I)/Cloth.Num()-.55f);
+            Mix[I]={Cloth[I]*(1-Pan),Cloth[I]*(1+Pan)};
+        }
+        Finish(Mix,Output);
+    }
+
     struct FBank
     {
         TArray<int16> Reports[2][3][Variations], Parts[2][3], Feedback[2];
         FSource Feeds[2][3][Variations];
+        TArray<int16> Touches[int32(FWatchAudio::ETouch::Count)];
 
         FBank()
         {
@@ -696,6 +747,8 @@ namespace Detail
             }
             Confirm(false, Feedback[0]);
             Confirm(true, Feedback[1]);
+            for(int32 I=0;I<int32(UE_ARRAY_COUNT(Touches));++I)
+                MakeTouch(FWatchAudio::ETouch(I),Touches[I]);
         }
     };
 
@@ -861,6 +914,23 @@ struct FWatchFieldStream
         }
     }
 };
+
+bool FWatchAudio::HasRecordings()
+{
+    return !WatchRifleAudio::Detail::FFieldTakes::Get().Samples.IsEmpty();
+}
+
+const TArray<int16>& FWatchAudio::TouchPCM(ETouch Gesture)
+{
+    check(Gesture<ETouch::Count);
+    return WatchRifleAudio::Detail::Bank().Touches[int32(Gesture)];
+}
+
+void FWatchAudio::Touch(ETouch Gesture)
+{
+    if(!Voices[0].IsValid() || Gesture>=ETouch::Count) return;
+    Start(TouchStart+(Gesture<=ETouch::Fold?0:1),TouchPCM(Gesture),Gesture==ETouch::Tab?.37f:.53f);
+}
 
 void FWatchAudio::Initialize(AActor* Owner)
 {

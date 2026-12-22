@@ -28,7 +28,8 @@ namespace Watch::Foley
         OrraBinding, OrraBrine, OrraShard,
         FerryPenny, FerryList, FerryHeel, FerryWire, FerryThread,
         CapShear, PlankFall,
-        Scald, ColdSplit, FlashFlame, IceWire, BloodDraw, BloodMend, WardCatch
+        Scald, ColdSplit, FlashFlame, IceWire, BloodDraw, BloodMend, WardCatch,
+        Boardwalk, Bearing, GroundBreak
     };
 
     struct Event
@@ -113,6 +114,7 @@ namespace Watch::Foley
         float previousRange = 100, crushed = 0, hit = 0;
         float nextDrip = 0, priorThunder = 0, nextThunder = 0;
         float workshop=0, kitchen=0, rig=0, nextSlap=0;
+        float nextBearing=0, nextFissure=0;
         struct Landing { float x, y, distance, pan, level, pitch, secondary; bool shell; Collision::Material contact; float scrape; };
         std::array<Landing,6> landings{};
         int landingCount=0;

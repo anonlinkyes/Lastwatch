@@ -538,7 +538,12 @@ void AWatchHUD::DrawSlate(AWatchController& PC, const UWatchParty& Party,
         Text(Away ? Words(Lineside::outpost(Match.seed)):FString(TEXT("Surveyed")),814,225,23,175,Cream);
         Text(FString::Printf(TEXT("%d / 60 cells"),Tally(Device.visited)),1003,225,18,138,Sea);
         Meter(814+X0,244+Y0,317,Tally(Device.visited)/60.f,Sea);
-        const auto MapX = [](float X){ return GX+(X+6.f)*MapW/37.f; };
+        const auto MapX = [&Match](float X)
+        {
+            const float West=Watch::Wild::westLimit(Match.seed);
+            if(X<-2.3f) return GX+FMath::Clamp((X-West)/(-2.3f-West),0.f,1.f)*MapW*.1f;
+            return GX+(X+6.f)*MapW/37.f;
+        };
         const auto MapY = [](float Y){ return GY+(Y+11.f)*MapH/22.f; };
         const TCHAR* Labels[] = {TEXT("Beacon"), TEXT("Barricade A"), TEXT("Barricade B"), TEXT("Barricade C"),
             TEXT("Sunreed"), TEXT("Mira"), Away ? TEXT("Wagon stop"):TEXT("Village well"), TEXT("Roadside camp")};

@@ -327,7 +327,7 @@ static FPages Generate(uint32 Seed,bool Journey)
     if(Watch::Regions::biome(Seed)==Watch::Regions::Autumn)
     {
         VillageFloor(Verge,Seed);
-        Forest(Pines);
+        Forest(Pines,Watch::Wild::westStreet(Seed));
     }
     Watch::Regions::ApplyLandscape(Verge,Pines,Ridges,Seed,Journey);
     Watch::TownGround::upland(Verge,Seed);
