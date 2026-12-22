@@ -18,7 +18,7 @@ Set-Location Lastwatch
 
 **Test** builds the editor module and runs gameplay tests with Steam disabled. **Play** launches a game window. Select **New Game → Begin story** for the solo opening. The faster `.\Tests\Run.ps1` runs the standalone C++ checks without starting Unreal.
 
-Before your first commit on another checkout, [set up the local config filter](Docs/SourceControl.md). This keeps Unreal's generated Android token on your machine. Keep the project private. The source art generators are included for regeneration. You can build directly from the imported assets in `Content`.
+Before your first commit on another checkout, [set up the local config filter](Docs/SourceControl.md). This repository is public, so keep local credentials, Unreal's generated Android token and Steam join codes out of commits. The source art generators are included for regeneration. You can build directly from the imported assets in `Content`.
 
 ## Local playtests
 
@@ -56,7 +56,7 @@ Open the [separate 0.2 preview](Builds/CompanionPreview/Windows/Lastwatch.exe) t
 
 ## Build from source
 
-Use UE 5.9 from Epic, Visual Studio 2022 Build Tools with MSVC v143 x64, Windows SDK 10.0.26100, the .NET Framework 4.8 SDK and a writable project folder. The project uses local and original art, four private Suno recordings and the engine Steam plugin. Solo play is available with -NoSteam.
+Use UE 5.9 from Epic, Visual Studio 2022 Build Tools with MSVC v143 x64, Windows SDK 10.0.26100, the .NET Framework 4.8 SDK and a writable project folder. The project uses local and original art, four Suno recordings and the engine Steam plugin. Solo play is available with -NoSteam.
 
 Double-click **Play Lastwatch.cmd** to compile the current editor module and launch a solo window. The first Unreal build and shader preparation can take time. This developer launcher uses the editor executable. The packaged game runs independently of the editor.
 
