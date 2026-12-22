@@ -13,6 +13,16 @@ namespace WatchRifleAudio
     constexpr float ShotLevel = .68f;
     constexpr float ReloadLevel = .49f;
 
+    // The three gestures can overlap. Stop queued contacts with a short
+    // ramp so interrupting a loud latch doesn't introduce a click.
+    template<class WeakVoice>
+    inline void FadeReload(WeakVoice* Stages)
+    {
+        for (int32 I=0; I<int32(UE_ARRAY_COUNT(ReloadTimes)); ++I)
+            if (auto* Voice=Stages[I].Get(); Voice && Voice->IsPlaying())
+                Voice->FadeOut(.008f,0.f);
+    }
+
     // Unequal runs prevent a repeating triplet from emerging during a
     // sustained burst. Consecutive shots never use the same pressure trace.
     constexpr int32 TakeIndex(uint32 Event)

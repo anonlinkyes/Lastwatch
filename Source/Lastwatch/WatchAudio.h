@@ -37,6 +37,7 @@ struct FWatchAudio
     void Ambience(float Clock, const FVector& ViewCm, float Yaw, const Watch::Match& Match, int32 Slot, bool bOnRoad = false);
     void ReloadProgress(float Previous, float Current, int32 Caliber, int32 Id = 0, int32 Barrel = 0,
                         float Duration = 0.f, bool bEmpty = false);
+    void CancelReload();
 
 private:
     static constexpr int32 LocalVoices = 12;

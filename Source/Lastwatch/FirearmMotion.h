@@ -11,7 +11,7 @@ namespace Watch::FirearmMotion
     {
         float Forward,Side,Up;
         float Pitch,Yaw,Roll;
-        float Swing;
+        float Swing, Lag, Drop; // amplitude, elbow lag in radians, transition depth
     };
 
     inline constexpr Carry carry(int Id)
@@ -20,13 +20,15 @@ namespace Watch::FirearmMotion
         // to cross the chest, with less movement at each foot plant.
         switch (Id)
         {
-        case 1: return {14.2f,-1.1f,3.95f, -2.15f,-42.f,-22.f,.72f};
-        case 2: return {13.4f,-1.6f,4.55f, -3.2f,-38.f,-20.f,.81f};
-        case 3: case 4: return {5.8f,-3.f,6.4f, -8.2f,-25.f,-8.f,.55f};
-        case 5: return {7.4f,-2.7f,6.1f, -6.6f,-28.f,-11.f,.59f};
-        case 6: case 7: case 8: return {15.8f,-.8f,3.1f, -3.4f,-43.5f,-18.5f,.69f};
-        case 9: case 10: case 11: return {10.7f,-2.1f,4.3f, -4.5f,-34.f,-15.f,.84f};
-        default: return {14.5f,-.9f,5.24f, -1.25f,-40.f,-26.f,1.f};
+        case 1: return {14.2f,-1.1f,3.95f, -3.15f,-42.f,-22.f,.72f,.82f,1.12f};
+        case 2: return {13.4f,-1.6f,4.55f, -4.2f,-38.f,-20.f,.81f,.74f,1.f};
+        case 3: case 4: return {5.8f,-3.f,6.4f, -9.2f,-25.f,-8.f,.55f,.39f,.55f};
+        case 5: return {7.4f,-2.7f,6.1f, -7.6f,-28.f,-11.f,.59f,.48f,.66f};
+        case 6: case 7: case 8: return {15.8f,-.8f,3.1f, -4.4f,-43.5f,-18.5f,.69f,.88f,1.18f};
+        case 9: case 10: case 11: return {10.7f,-2.1f,4.3f, -5.5f,-34.f,-15.f,.84f,.55f,.8f};
+        case 12: case 13: case 14: case 15:
+            return {13.f,-1.f,4.8f, -3.f,-37.f,-21.f,.86f,.61f,.76f};
+        default: return {14.5f,-.9f,5.24f, -2.25f,-40.f,-26.f,1.f,.68f,1.f};
         }
     }
 
@@ -55,6 +57,61 @@ namespace Watch::FirearmMotion
     {
         const float T=FMath::Clamp((Time-A)/(B-A),0.f,1.f);
         return T*T*(3.f-2.f*T);
+    }
+
+    // The support hand and mechanism already move relative to the receiver.
+    // Transfer their load through the firing wrist before solving the arms.
+    // Peaks match the visible contacts and the timed sounds in WatchAudio.
+    inline void reloadWeight(int Id,float R,bool bEmpty,FVector& Shift,FRotator& Turn)
+    {
+        if (!(R>0.f && R<1.f) || !Arsenal::valid(Id) || Arsenal::melee(Id)) return;
+        auto Beat=[R](float Start,float Peak,float End)
+        {
+            return ease(Start,Peak,R)*(1.f-ease(Peak,End,R));
+        };
+        if (Id==0)
+        {
+            // Preserve the side cassette's seating pressure and lever stroke.
+            const float Seat=Beat(.566f,.618f,.69f);
+            const float Lever=ease(.65f,.725f,R)*(1.f-ease(.733f,.806f,R));
+            Shift+=FVector(-.75f*Lever,.43f*Seat,.54f*Seat-.38f*Lever);
+            Turn.Pitch-=2.f*Lever;
+            Turn.Roll-=1.28f*Seat;
+            return;
+        }
+
+        const float Seat=Beat(.55f,.59f,.655f);
+        if (GunCycle::retained(Id))
+        {
+            // Shells go forward into the open breech. No slide rack here.
+            const float Open=Beat(.085f,.172f,.25f);
+            const float Close=Beat(.735f,.838f,.906f)-.25f*Beat(.838f,.906f,.97f);
+            Shift.X+=.43f*Seat;
+            if (Id==5) // Cylinder swings left, then snaps back across the grip.
+            {
+                Shift.Y+=.66f*(Close-Open);
+                Turn.Roll+=2.5f*Open-3.1f*Close;
+                Turn.Yaw+=1.2f*Close-.76f*Seat;
+            }
+            else
+            {
+                // Follow the hinged barrels down and catch their weight at lock.
+                const float Weight=Id==6 ? 1.f : Id==7 ? .8f : 1.12f;
+                Shift.Z+=Weight*(.73f*Close-.48f*Open);
+                Turn.Pitch+=Weight*(2.1f*Close-1.6f*Open-.72f*Seat);
+            }
+            return;
+        }
+
+        const bool Pistol=Id==3 || Id==4;
+        const bool LockedBack=bEmpty && (Pistol || Id==1);
+        const float Pull=LockedBack ? 0.f : Beat(.684f,.742f,.817f);
+        const float Lock=Beat(.775f,.817f,.89f)-.21f*Beat(.817f,.89f,.955f);
+        const float Stroke=Id==1 ? 1.2f : Pistol ? .68f : Id==2 ? .93f : .76f;
+        Shift.X+=Stroke*(.56f*Lock-.93f*Pull);
+        Shift.Z+=(Pistol ? .78f : .57f)*Seat-.29f*Pull;
+        Turn.Pitch+=(Pistol ? 1.28f : .63f)*Seat-Stroke*(1.54f*Pull+.73f*Lock);
+        Turn.Roll-=1.35f*Seat+.82f*Pull;
     }
 
     inline float pulse(float Time,float Peak)

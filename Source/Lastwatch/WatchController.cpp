@@ -190,6 +190,8 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
         (Match.phase == Watch::Phase::Day || Match.phase == Watch::Phase::Night);
     const FRotator Look(LookPitch, LookYaw, 0);
     Rifle.Weapon=Local.weapon;
+    Rifle.bEmpty=Local.ammo==0;
+    Rifle.bStowing=Local.switching>Watch::Match::ChangeSeconds*.5f && Local.hp>0;
     Rifle.bReplicated=!HasAuthority();
     Rifle.SwingDelay=Local.melee()?Local.shotDelay():0.f;
     Rifle.SwingLeft=Local.cooldown;

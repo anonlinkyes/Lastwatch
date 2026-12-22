@@ -548,8 +548,14 @@ inline void reloadPose(FArmPose& Out,const FSockets& S,int Id,float R,float Acti
     // On the last Saltglass round the hand first releases the empty case.
     // The magazine waits in the well until the hand has reached it.
     const bool bWaitForCase=bManual || bIndex;
-    const float Pull=(bWaitForCase ? ease(.228f,.289f,R) : ease(.172f,.272f,R))*(1-ease(.505f,.59f,R));
-    const float Away=ease(bWaitForCase ? .273f:.257f,.36f,R)*(1-ease(.397f,.523f,R));
+    const float ClearAt=bWaitForCase ? .289f : .272f;
+    // Square the load to its socket before advancing. The magazine glides
+    // most of the way in, then the heel of the hand drives past the catch.
+    const float Insert=bBox ? .83f*ease(.514f,.565f,R)+.17f*ease(.566f,.59f,R)
+                            : ease(.514f,.59f,R);
+    const float Pull=ease(bWaitForCase ? .228f:.172f,ClearAt,R)*(1.f-Insert);
+    const float Refill=ease(BeltEnd,.514f,R);
+    const float Away=ease(ClearAt,BeltStart,R)*(1.f-Refill);
     const float Carry=ease(.028f,.16f,R)*(1-ease(.607f,.792f,R));
     const float Rack=ease(.684f,.742f,R)*(1-ease(.756f,.817f,R));
     // A finger closes at ignition. A manual bolt can stay locked for
@@ -586,8 +592,13 @@ inline void reloadPose(FArmPose& Out,const FSockets& S,int Id,float R,float Acti
     const FVector Draw=bBox ? S.packFrame.RotateVector(FVector(-Clearance,0,0)) :
                              Socket.TransformVector(FVector(-9.8,0,0));
     const FVector Belt=Grip.InverseTransformPosition(FVector(33,-12,-61));
-    const FVector At=FMath::Lerp(Seated+Draw*Pull,Belt,double(Away));
-    const FQuat Turn=FRotator(-13*Away,-26*Away,11*Away).Quaternion()*Socket.GetRotation();
+    // Tuck a partially used box closer on the way down. Lead the fresh
+    // load with the wrist, with no lateral drift while inside the well.
+    const float Arc=4.f*Away*(1.f-Away);
+    const float Guide=Refill>0.f ? Arc : 0.f;
+    const FVector Bow=Refill>0.f ? FVector(2.6,-1.6,1.8) : FVector(bBox && !bEmpty ? -1.6 : 0.,-2.5,.7);
+    const FVector At=FMath::Lerp(Seated+Draw*Pull,Belt,double(Away))+Bow*Arc;
+    const FQuat Turn=FRotator(-13*Away+6*Guide,-26*Away-5*Arc,11*Away+8*Guide).Quaternion()*Socket.GetRotation();
     Out.Pack=FTransform(Turn,At-Turn.RotateVector(S.packGrip));
     Out.bCartridge=R<BeltStart || R>BeltEnd;
     const FTransform Rest(S.supportFrame,S.support);

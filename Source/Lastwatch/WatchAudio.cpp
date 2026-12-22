@@ -1094,6 +1094,11 @@ void FWatchAudio::ReloadProgress(float Previous, float Current, int32 Caliber, i
     }
 }
 
+void FWatchAudio::CancelReload()
+{
+    WatchRifleAudio::FadeReload(Voices+ActionStart);
+}
+
 void FWatchAudio::Play(ECue Cue)
 {
     if (!Voices[0].IsValid()) return;
