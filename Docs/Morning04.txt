@@ -1,0 +1,201 @@
+LASTWATCH    /    The bells of Mercy    /    0.4.27    /    Windows x64
+Private development playtest
+
+Start here
+1. Right-click the ZIP in File Explorer and choose Extract All. Use a short
+   path in a writable folder. Extract everything and keep the folders together.
+2. Open the extracted Windows folder. Double-click Lastwatch.exe beside
+   Engine and Lastwatch. Do not run the game inside the ZIP.
+3. Choose New Game > Begin story (N, S) for the solo opening and tutorial.
+   Choose Town start (N, D) to go straight to Mercy.
+   To play offline without Steam, open PowerShell in the folder containing
+   this README and run .\Windows\Lastwatch.exe -NoSteam
+
+Solo checkpoints
+Begin story and Town start save at dawn, when you finish Mercy and when you
+reach the outpost. Legacy waves and co-op have no save. Press C on the title
+page to continue beside the beacon. You lose progress since the last save.
+A new solo watch takes over the checkpoint when it reaches its first dawn.
+After the final victory you can replay the last day. Keep the extracted
+folder if you want to keep your progress. This build stores two rotating
+save files in Windows\Lastwatch\Saved\SaveGames\Lastwatch.
+
+Friends on Steam    /    Experimental
+Use this exact build on each PC, with different signed-in accounts that are
+Steam friends with the host. Start Steam online before starting Lastwatch.
+Close earlier builds first. Steam may show Spacewar, the shared test app 480.
+Remote play between separate PCs still needs confirmation.
+
+Host   New Game > Host on Steam (N, H) starts in town. Once the watch opens,
+       use Copy join code (C) and give the whole LW4 code privately to friends.
+       It contains your Steam ID. Escape returns to play or reopens this menu.
+Guest  Copy the host's complete code. In Lastwatch choose Join a Friend (J),
+       then Paste Code & Join (V). Joining can take 40 seconds. Esc cancels.
+If Steam is still connecting, wait for it to finish, then try H or V again.
+Use this code in Lastwatch. Steam overlay invitations are not supported.
+Both players can open the roster with Esc to check the count. Esc resumes.
+The host must stay in the game. A new session needs its own code. Other players
+can keep playing while your menu is open. If Steam loses its connection, a
+host with Retry Steam visible can press R in the menu. A guest can choose
+Paste Code & Join again. Solo works even if Steam stays unavailable.
+If you disconnect, rejoin with the same Steam account and code within
+two minutes. Wait for your old post to clear before retrying. The
+host can hold up to nine departed keepers' kits in memory.
+You still need a free post. You return near the beacon. Pending assist XP,
+votes and Pip's bond do not carry over. The watch keeps moving. Restarting,
+setting out for a new valley or closing the host clears the kits.
+Steam recovery still needs a separate-PC test. Keep logs private.
+In co-op, help finish a foe or ward a friend or the beacon. At dawn, assists
+earn up to 2 XP toward your first 5 each night. Kills still pay in full.
+
+First watch
+1. On the solo road, follow the striped posts. Search the satchel by the sign
+   and walk into the blue light. At Mercy press E at the red crate to arm
+   yourself. Town starts skip this stretch and give you the weapons.
+2. Talk to Mira each day for charges and a clue. Press C near Pip to bond,
+   then C again for training. Only one player can bond with Pip at a time.
+3. Use E to harvest Sunreed and build at the three gates. Keep two timber
+   handy to repair a damaged beacon. By day at the beacon, press M, then 1.
+   Build the Field Slate with Q and fit the detector with R. Each part costs
+   two charges. The signal rises near a missing relic.
+4. For extra supplies, cross the gates by day. Look along the bank opposite
+   Ada's tent. Press Q to draw your Wood Axe, face the tapped pine or blue
+   ore and press E for each of two strikes. At Bram's board, E cycles through
+   timber, iron and rest. He can deliver at the first two dawns.
+5. Press N when ready. A majority starts the night. Protect the beacon until
+   dawn. After three nights you can still search for relics in daylight.
+   Once the watch has all three, use E at the well to vote on who gets water.
+   You can settle this before the last night too.
+
+Optional    /    The Last Pickup
+Talk to Mira and head uphill to the red postbox on the left striped pole.
+Press E to take June's route. Follow the lamps and press E at the three
+red flags in order. Deliver the pouch with E at the same red postbox
+before Mercy's victory. If the watch recalls you while you're still up the
+road with the pouch, it gets delivered on your return. The whole watch
+shares the route and earns a horn to draw prowlers away after dark.
+
+Optional    /    A left boot every spring
+When Pip knows a Guard or Scout skill, follow the paw marks and blue wool.
+Look near the fishing rail and the luggage on the far bank. Press E at both
+finds. Open Pip's page with C and follow the tab for the trail. Talk to Bram
+using C by his board outside gate C. Press 1 or 2 to choose. The soles quiet
+your steps. The splint shortens recovery for you and nearby friends. Each
+player chooses a fitting for the run.
+
+Optional    /    Jo's second helping
+In daylight, look behind Mira for an enamel bowl by the cookhouse. Ask Jo
+about the taps with E. Find the two places in the story, then bring back
+the answer. The tune automatically covers up to 12 missing light on a
+single cast each night. It can help you or a friend within four metres
+with a clear path. Blood magic still costs health.
+
+Optional    /    The names on Hal's list
+Search for four personal memories in Mercy. Press E at the chair behind
+the beacon and at the dispatch, the case and Hal's radio. Each keeper
+has to put the pieces together. To reread the radio card, press M, then 4,
+then Right three times. The journal is free to read.
+When you have all four pieces, look above gate C in Mercy and equip the
+Mercy Repeater. Hal's keepsake is personal and cosmetic.
+
+Optional    /    The red coat
+The four ferry letters are separate from Hal's list. Find them, then ask
+Mira again after her daily tip. Revisit Hal's radio for the ferry tape
+and return to Mira. You get to decide what happens to Kit's link.
+
+Optional    /    Bram's practice coat
+In daylight, find the coat hanging inside the fence near gate A. Try a shot
+from the far stripe, a spell or a melee strike up close. The result shows
+direct damage and pellet count for buckshot. No XP or spell training here.
+Both carried weapons refill at dusk. Special rounds still spend charges.
+On real foes, a headshot deals 1.5x damage. A hidden weak spot deals 2x.
+The two bonuses do not stack. A leg hit slows pursuit.
+
+Optional    /    Ada's backwater
+Press E again after harvesting Sunreed. The grubs make it easier for the
+whole watch to fish today. Face a stake and press E to plant. Binding rush
+(gold) cuts each gate hit by 1. Lamp mint (blue) gives everyone 1 extra
+light per second. Switch plants until dusk. The shared bed resets at dawn.
+
+Find the fishing rail along the back fence on the Sunreed side.
+Face the striped float and press E. Wait for it to go
+under, then press E to hook the fish. Press E again when the pointer is
+inside the brass band. Walk away to cancel. One fish per keeper per day.
+At a full gate use E to bait the first attacker, or keep your fish for
+25 health if you fall below 50 and survive the hit after dark.
+
+The Next Light
+
+At Mercy's victory, N votes to carry your gear to a second outpost. Its
+landscape will differ from Mercy's. A majority moves everyone. Finish your
+optional stories before leaving. You keep your equipment, ranks, memories
+and up to 16 charges. Connect a dark relay with E each day.
+The letter on the relay identifies the gate likely to get hit first.
+Look above the road after dark. A new ring forms around the double moon
+for each recovered relic in Mercy or each lit relay at the outpost.
+Check the wagon for supplies from Mercy. Hold out for three more nights.
+
+At victory or defeat, Enter votes to restart. A majority starts a fresh run
+in Mercy on the same seed. To replay the opening, choose Begin story again.
+
+Default controls
+WASD move    Left Shift sprint    Space jump    Left Ctrl crouch    Mouse look
+Left click fire or swing    Right click aim    R reload    1-4 ammunition
+Q swap weapons    B weapon bench    P spellbook    F cast    V cycle spells
+E interact or gather    N ready for night    Tab field guide    Esc menu
+M Field Slate    C Pip    G/H train    Z/X perks    Enter vote to restart
+
+The armory
+By day press B and use the arrows to browse. L changes barrel length,
+R changes the sight and C changes the chamber on compatible rifles.
+Watch the drawing and damage values change. Hover over a part to find it.
+Press Enter to fit parts or replace the weapon in your hands. The old one
+stays in your locker. To change the other slot, close the bench and press Q.
+Use 1 for a weapon's base shot. Enchanted weapons spend light on the effect,
+then fire plain shots while low. Fire, ice and arc rounds on 2, 3 and 4
+override the base shot and spend one charge each.
+
+Magic
+Press P. Left and Right pick fire, ice, lightning, blood or ward. Up and
+Down pick a spell. Enter binds it. F casts it. At night, land three spells
+in one school or block damage with three separate wards to train that
+school. The next useful weapon hit carries one effect. Watch your health
+with blood magic. Light regenerates. Enchanted ammunition uses charges.
+
+Try a fire hit followed by ice for a fracture. Reverse the order for a
+steam burst. Lightning can jump farther from a chilled foe. A ward halves
+damage within its radius. Blood spells cost health even if you miss.
+Each trained school recovers a memory of Bracken Ferry. Select it in the
+spellbook and press Tab to read. Tab or Enter takes you back. Recover all
+five to find out what happened on the far bank. The three studs on the
+casting hand track practice. A gold ring means the weapon gift is ready.
+
+Optional    /    Will's pennies
+By day, stand by a built gate and press P. Pick a trained school and press
+F in the book to hang a copper penny for two charges. One penny per gate
+and one gate per school. Your weapon gift stays ready. Fish bait goes
+first. A penny turns over when its effect fires. Blood waits for a wounded
+keeper within five metres. Pennies expire at dawn.
+
+Optional    /    Ruth's Answer
+Train Lightning and Blood and find the station regulator. The coil fits
+itself to the Rail Lance. You can build the Lance at rank 2 with two
+relics and six charges. Prime Live Wire with a lightning spell, then land
+an Arc shot on a hidden weak spot. The pulse can heal one keeper within five
+metres by up to 8 health, including yourself. Keep the path clear.
+
+Display and controls
+In Options, cycle Display with R. On a 3840 x 2160 desktop choose Borderless
+desktop for native 4K. Smaller sizes are available. F cycles the frame limit
+including Unlimited. K opens keybinds. H changes the field display between
+Full guide, Essentials and Hidden. Escape still opens the menu when the HUD
+is hidden. The sight's red dot remains visible while aiming through the
+fitted optic. Press Enter in Options to apply changes.
+
+Requirements
+Windows 10 or 11 x64, DirectX 12 graphics with a current driver, keyboard and
+mouse. Allow 4 GB free for the ZIP, extraction and local settings. Minimum GPU
+performance has not been established. Unreal Editor is unnecessary. If Windows
+reports VCRUNTIME140 or MSVCP140 missing, the Microsoft Visual C++ x64 runtime
+installer is included at Windows\Engine\Extras\Redist\en-us\vc_redist.x64.exe.
+This is an unsigned development build. Keep Windows security enabled.

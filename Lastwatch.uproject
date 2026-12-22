@@ -1,0 +1,18 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "Lastwatch - first-person co-op village defense",
+  "Plugins": [
+    { "Name": "EnhancedInput", "Enabled": true },
+    { "Name": "ProceduralMeshComponent", "Enabled": true },
+    { "Name": "OnlineSubsystem", "Enabled": true },
+    { "Name": "OnlineSubsystemSteam", "Enabled": true, "PlatformAllowList": [ "Win64" ] },
+    { "Name": "SteamSockets", "Enabled": true, "PlatformAllowList": [ "Win64" ] },
+    { "Name": "ModelContextProtocol", "Enabled": false },
+    { "Name": "Fab", "Enabled": false }
+  ],
+  "Modules": [
+    { "Name": "Lastwatch", "Type": "Runtime", "LoadingPhase": "Default" }
+  ]
+}

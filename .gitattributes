@@ -1,0 +1,27 @@
+* text=auto
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.inl text eol=lf
+*.cs text eol=lf
+*.cjs text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.ini text eol=lf
+*.uproject text eol=lf
+
+# The local Git filter removes the machine-generated Android server token.
+Config/DefaultEngine.ini filter=lastwatchengine
+
+# Never normalize or text-merge Unreal packages, source audio or artwork.
+*.uasset binary
+*.umap binary
+*.ubulk binary
+*.uexp binary
+*.wav binary
+*.tga binary
+*.png binary
+*.jpg binary
+*.mp4 binary

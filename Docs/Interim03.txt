@@ -1,0 +1,40 @@
+LASTWATCH    /    The valley watch    /    0.3 interim    /    Windows x64
+
+1. In File Explorer, right-click the ZIP, choose Extract All, then Extract.
+   Keep the whole folder together. Running inside the ZIP will fail.
+2. Open the extracted folder, open Windows, and double-click Lastwatch.exe.
+   Use the launcher beside Engine and Lastwatch. The first load can take a moment.
+3. Choose New Game > Play Solo. You have daylight until the group votes for night.
+   To start without Steam, run Windows\Lastwatch.exe -NoSteam from a terminal
+   opened in the folder containing this README.
+
+Requirements
+Windows 10/11 x64, DirectX 12 capable graphics and driver, keyboard and mouse.
+Allow 2 GB free. No Unreal Editor or development tools are needed. Minimum
+performance has not been measured. For missing VCRUNTIME140 or MSVCP140, the
+Microsoft Visual C++ x64 runtime installer is included under
+Windows\Engine\Extras\Redist\en-us\vc_redist.x64.exe. Use it only if needed.
+This private development build is unsigned. Keep Windows security enabled.
+
+Steam friends test (experimental)
+Everyone needs this exact build and separate online Steam accounts that are
+friends with the host. Open Steam before the game. Steam may show Spacewar
+because this uses the shared Steam development app 480.
+Host: New Game > Host on Steam > Copy join code. Share the LW3 code privately
+with your friends. It includes your Steam ID. Return to village to play.
+Guest: copy the whole code, then Join a Friend > Paste Code & Join.
+Esc reopens the menu. The host must stay in game. Ending a watch loses the run.
+A real two-account internet session has not yet been verified. Each person can
+play solo. Opening the menu pauses solo only.
+
+Your first watch
+Harvest Sunreed, talk to Mira, build gates and hold the beacon for three nights.
+WASD move    Left Shift sprint    Space jump    Left Ctrl crouch
+Mouse look   Left mouse shoot     Right mouse aim    R reload    E interact
+1 FMJ        2 fire               3 frost            4 thunder
+N vote for night    Z or X train rifle    C bond with Pip near Mira
+G or H train Pip    Enter vote to restart after the result    Esc menu
+Use Options > Keybinds, then Back to Options > Apply to save edits.
+Options also has display sizes up to 3840 x 2160 and 60, 120 or unlimited FPS.
+This test uses one rifle and the original three-night valley. Newer story,
+seeded survival, the Field Slate and attachment selection are in development.
