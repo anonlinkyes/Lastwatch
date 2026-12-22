@@ -9,7 +9,8 @@
 #include "WatchInk.h"
 #include "Road.h"
 
-namespace
+// Unity builds may compile this palette alongside other HUD pages.
+namespace FieldWatchInk
 {
     // Oxidised copper, the cream of old route maps, and luminous enamel.
     const FLinearColor Wash(.005f,.013f,.015f,.85f), Gilt(.82f,.50f,.207f,.91f);
@@ -27,6 +28,7 @@ namespace
 
 void AWatchHUD::Ribbon(float X,float Y,float Width,float Height,FLinearColor Color,bool bReverse)
 {
+    using namespace FieldWatchInk;
     namespace Art=Watch::Inkwork;
     // Enamel from the station's old departures board. Build the beveled end
     // out of joined trapezoids, keeping the silhouettes sharp at any scale.
@@ -141,6 +143,7 @@ void AWatchHUD::Rune(int32 Id,float X,float Y,float S,FLinearColor Tint)
 
 void AWatchHUD::DrawFieldWatch(AWatchController& PC,const UWatchParty& Party,const Watch::Match& Match,int32 Slot)
 {
+    using namespace FieldWatchInk;
     using namespace Watch;
     using K=EWatchKey;
     const auto& P=Match.players[Slot];

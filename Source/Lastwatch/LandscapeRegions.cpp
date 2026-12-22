@@ -578,8 +578,8 @@ namespace Terrain
             for (int32 J = 0; J < 13; ++J)
             {
                 const V Axis = Ray(Spin+J*Spiral);
-                const V Head = Tip+Lift*(.153+.007*J);
-                Spray(B,Head,Head+Axis*(.042*H)+Lift*.037,
+                const V FlowerHead = Tip+Lift*(.153+.007*J);
+                Spray(B,FlowerHead,FlowerHead+Axis*(.042*H)+Lift*.037,
                     V(-Axis.Y,Axis.X,0)*.051,.035f,0xffe4a0,1.14f);
             }
         }

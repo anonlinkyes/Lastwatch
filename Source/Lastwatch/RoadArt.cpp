@@ -386,12 +386,12 @@ namespace Gorge
                     Ground.Face(Root,Crease+Wing,Tip,Leaf[Region],V::UpVector,1.29f);
                 }
                 if (I%3) continue;
-                const V Head = Root+V(.061,.017,H*1.45);
-                Pine::Limb(Ground,Root,Head,.012f,.006f,Leaf[Region],4);
+                const V FlowerHead = Root+V(.061,.017,H*1.45);
+                Pine::Limb(Ground,Root,FlowerHead,.012f,.006f,Leaf[Region],4);
                 for (int32 J = 0; J < 6; ++J)
                 {
                     const V D = Pine::Ray(Pine::Turn*J/6);
-                    const V Mid = Head-V(0,0,J*(Cold ? .033 : .008));
+                    const V Mid = FlowerHead-V(0,0,J*(Cold ? .033 : .008));
                     Pine::Spray(Ground,Mid,Mid+D*(Cold ? .045 : .081)+V(0,0,.045),
                         V(-D.Y,D.X,0)*.029,.032f,Petal[Region],1.22f);
                 }
@@ -417,13 +417,13 @@ namespace Gorge
     // A split board caught by its iron strap. The painted face and its
     // exposed torn fibres are drawn as part of the bridge, so they need
     // no collision or separate shadow casters.
-    void brokenBoard(Mesh& Ground,const V& Head,const V& Toe,double Width,float Wear)
+    void brokenBoard(Mesh& Ground,const V& BoardTop,const V& Toe,double Width,float Wear)
     {
-        const V Down=Toe-Head;
+        const V Down=Toe-BoardTop;
         const V N=V::CrossProduct(Down,V::RightVector).GetSafeNormal();
         const V Side=V::CrossProduct(N,Down).GetSafeNormal()*Width;
         const V Skin=N*.045;
-        const V A=Head-Side,B=Head+Side,C=Toe+Side,D=Toe-Side;
+        const V A=BoardTop-Side,B=BoardTop+Side,C=Toe+Side,D=Toe-Side;
         Ground.Quad(A+Skin,B+Skin,C+Skin,D+Skin,Board,N,Wear);
         Ground.Quad(A-Skin,B-Skin,C-Skin,D-Skin,Fir,-N,Wear);
         Ground.Quad(A-Skin,A+Skin,D+Skin,D-Skin,Split,-Side);
