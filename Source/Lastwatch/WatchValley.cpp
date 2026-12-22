@@ -163,12 +163,19 @@ void AWatchScene::BuildValley(unsigned Seed,bool bJourney,bool bRelief)
         BuildLettering();
         // The lamp casts a warm, short spill from the glass, deliberately
         // below the roof and away from the outside face of the rear wall.
-        for(int I=0;I<Watch::Market::Count;++I)
+        for(int I=0;I<Watch::Market::Places;++I)
         {
             const auto& F=Watch::Market::frame(I);
-            const auto Site=F.world(-1.08f,-1.65f);
+            const bool Open=I>=Watch::Market::Count;
+            // The hatch lamp bounces off the wooden sign over Jo. Keep
+            // its spill clear of the bundles hanging under the awning.
+            const bool Kitchen=I==Watch::Market::index(Watch::Market::Kitchen);
+            const auto Site=Kitchen ? F.world(2.232f,.178f) :
+                Open ? F.world(1.97f,1.18f) :
+                I==Watch::Market::Gunsmith ? F.world(-.87f,-.58f) : F.world(-1.08f,-1.65f);
             const uint32 Dye=I==Watch::Market::Relics ? 0x86e6bf :
-                I==Watch::Market::Infirmary || I==Watch::Market::Survey ? 0xffdfae : 0xffae5c;
+                I==Watch::Market::Infirmary || I==Watch::Market::Survey ? 0xffdfae :
+                Open ? 0xffcc89 : 0xffae5c;
             auto* Lamp=MakeLight(FVector(Site.x*100.,Site.y*100.,198.*F.scale),Dye,326.f*F.scale);
             Lamp->SetSourceRadius(18.f);
             Lamp->SetVisibility(false);
@@ -326,7 +333,12 @@ void AWatchScene::UpdateValley(const Watch::Match& State)
         if(Fade>0.f)
         {
             const float Breathing=.975f+.014f*FMath::Sin(I+State.clock*5.1f)+.011f*FMath::Sin(4.2f*I+State.clock*11.9f);
-            Lamp->SetIntensity((12.f+State.night()*3.f)*Breathing*Fade);
+            // Rain darkens the sky above the awning. Bring up the wicks
+            // instead of lifting exposure for the whole village.
+            const float Wick=I==Watch::Market::Gunsmith ? 6.3f+Air.Rain*2.f :
+                I==Watch::Market::index(Watch::Market::Kitchen) ? 5.f+Air.Rain*2.6f :
+                I>=Watch::Market::Count ? 6.5f+Air.Rain*3.5f : 12.f;
+            Lamp->SetIntensity((Wick+State.night()*3.f)*Breathing*Fade);
         }
     }
     for(int32 Id=0;Id<Market.Num();++Id)

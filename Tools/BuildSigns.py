@@ -34,40 +34,49 @@ def load(name, normal):
     return tex
 
 
-art = load("T_MercySigns_CR", False)
-normal_map = load("T_MercySigns_N", True)
-name = "M_Signpaint"
-if assets.does_asset_exist(root+"/"+name):
-    mat = assets.load_asset(root+"/"+name)
-    lib.delete_all_material_expressions(mat)
+def sign_material():
+    art = load("T_MercySigns_CR", False)
+    normal_map = load("T_MercySigns_N", True)
+    name = "M_Signpaint"
+    if assets.does_asset_exist(root+"/"+name):
+        mat = assets.load_asset(root+"/"+name)
+        lib.delete_all_material_expressions(mat)
+    else:
+        mat = tools.create_asset(name, root, ue.Material, ue.MaterialFactoryNew())
+
+
+    def expression(kind, x, y, **attributes):
+        node = lib.create_material_expression(mat, getattr(ue, "MaterialExpression" + kind), x, y)
+        for k, v in attributes.items():
+            node.set_editor_property(k, v)
+        return node
+
+
+    def output(node, pin, channel):
+        if not lib.connect_material_property(node, pin, getattr(ue.MaterialProperty, "MP_" + channel)):
+            raise RuntimeError("Cannot write sign material " + channel)
+
+
+    albedo = expression("TextureSampleParameter2D", -770, -300, parameter_name="Paint",
+                        texture=art, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    normal = expression("TextureSampleParameter2D", -420, 240, parameter_name="Carving",
+                        texture=normal_map, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    bounce = expression("Multiply", -340, -90, const_b=.085)
+    if not lib.connect_material_expressions(albedo, "RGB", bounce, "A"):
+        raise RuntimeError("Missing paint response")
+    output(albedo, "RGB", "BASE_COLOR")
+    output(albedo, "A", "ROUGHNESS")
+    output(normal, "RGB", "NORMAL")
+    output(bounce, "", "EMISSIVE_COLOR")
+    lib.recompile_material(mat)
+    if not assets.save_loaded_asset(mat, only_if_is_dirty=False):
+        raise RuntimeError("Cannot save sign paint")
+    ue.log("SIGNPAINT MATERIAL READY")
+
+
+if "-mercypaper" in ue.SystemLibrary.get_command_line().lower().split():
+    load("T_MercyPaper_CR", False)
+    load("T_MercyPaper_N", True)
+    ue.log("PRINTS READY")
 else:
-    mat = tools.create_asset(name, root, ue.Material, ue.MaterialFactoryNew())
-
-
-def expression(kind, x, y, **attributes):
-    node = lib.create_material_expression(mat, getattr(ue, "MaterialExpression" + kind), x, y)
-    for k, v in attributes.items():
-        node.set_editor_property(k, v)
-    return node
-
-
-def output(node, pin, channel):
-    if not lib.connect_material_property(node, pin, getattr(ue.MaterialProperty, "MP_" + channel)):
-        raise RuntimeError("Cannot write sign material " + channel)
-
-
-albedo = expression("TextureSampleParameter2D", -770, -300, parameter_name="Paint",
-                    texture=art, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
-normal = expression("TextureSampleParameter2D", -420, 240, parameter_name="Carving",
-                    texture=normal_map, sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_NORMAL)
-bounce = expression("Multiply", -340, -90, const_b=.085)
-if not lib.connect_material_expressions(albedo, "RGB", bounce, "A"):
-    raise RuntimeError("Missing paint response")
-output(albedo, "RGB", "BASE_COLOR")
-output(albedo, "A", "ROUGHNESS")
-output(normal, "RGB", "NORMAL")
-output(bounce, "", "EMISSIVE_COLOR")
-lib.recompile_material(mat)
-if not assets.save_loaded_asset(mat, only_if_is_dirty=False):
-    raise RuntimeError("Cannot save sign paint")
-ue.log("SIGNPAINT MATERIAL READY")
+    sign_material()

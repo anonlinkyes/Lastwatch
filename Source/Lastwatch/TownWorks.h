@@ -253,16 +253,25 @@ namespace Watch::TownWorks
                 // her see the queue from the back of the counter.
                 const float Y=I<3 ? -1.765f+.278f*I : .432f+.266f*(I-3);
                 const float Z=2.214f-.079f*(I%3);
-                B.tube(1.724f,Y,(Z+2.36f)*.5f,.028f,.028f,2.36f-Z,Sap);
+                B.tube(1.724f,Y,(Z+2.36f)*.5f,.021f,.021f,2.36f-Z,Sap);
+                B.tube(1.724f,Y,Z,.056f,.056f,.039f,Olive);
                 for (int J=0;J<3;++J)
-                    B.ball(1.747f+.045f*(J%2),Y+.048f*(J-1),Z-.096f-.071f*(J%2),
-                        .083f,.092f,.26f,J==1 ? Ochre : Rust,0,-8,22.f*(J-1));
+                {
+                    const float S=float(J-1),X=1.747f+.045f*(J%2);
+                    const float H=Z-.133f-.038f*(J%2);
+                    // The upper tips turn in to the tied stem. Each
+                    // stem extends inside its pepper, including the low one.
+                    strut(B,1.724f,Y,Z,X-.015f,Y+.027f*S,H+.083f,.015f,Olive);
+                    B.ball(X,Y+.062f*S,H,.082f,.092f,.227f,
+                        J==1 ? Ochre : Rust,0,8,-19.f*S);
+                    B.ball(X-.012f,Y+.034f*S,H+.093f,.066f,.063f,.039f,Moss,0,8,-19.f*S);
+                }
             }
             for (int I=0;I<4;++I)
             {
                 const float Z=1.194f+I*.059f;
-                B.tube(1.832f,-.284f,Z,.321f,.321f,.115f,Petrol);
-                B.tube(1.832f,-.284f,Z+.052f,.347f,.347f,.026f,Canvas);
+                B.tube(1.832f,-.284f,Z,.321f,.321f,.115f,KettleBlue);
+                B.tube(1.832f,-.284f,Z+.052f,.347f,.347f,.026f,KettleRim);
             }
             B.tube(1.832f,-.284f,1.44f,.299f,.299f,.018f,Char);
         }

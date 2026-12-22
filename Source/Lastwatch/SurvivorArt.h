@@ -15,6 +15,8 @@ namespace Watch::SurvivorArt
 {
 namespace Salvage
 {
+    inline constexpr unsigned KettleBlue=0x183b62, KettleRim=0xe0edda;
+
     inline void drum(Brush& B,float X,float Y,unsigned Finish)
     {
         B.tube(X,Y,.471f,.655f,.655f,.942f,Finish);
@@ -203,16 +205,20 @@ namespace Salvage
             B.tube(-2.f+I,0,Ridge+.121f,.244f,.244f,.058f,Rust,0,90);
     }
 
-    inline void flue(Brush& B,float Y,float Ridge)
+    inline void flue(Brush& B,float Y,float Ridge,float Slope,bool Stove)
     {
-        const float Cap=Ridge+.771f;
-        B.tube(-.911f,Y,Cap-1.104f,.254f,.254f,2.209f,Zinc);
-        B.tube(-.911f,Y,Cap-.391f,.291f,.291f,.086f,Iron);
-        B.tube(-.911f,Y,Cap-.919f,.283f,.283f,.065f,Rust);
-        B.tube(-.911f,Y,Cap,.339f,.339f,.112f,Iron);
-        B.tube(-.911f,Y,Cap+.092f,.194f,.194f,.131f,Char);
-        B.cone(-.911f,Y,Cap+.208f,.487f,.487f,.209f,Zinc);
-        strut(B,-.911f,Y,Cap-.346f,.177f,Y,Ridge-.566f,.034f,Iron);
+        // Meet the stove's own pipe or terminate inside the pitched roof.
+        // A fixed pipe length left a blind stub above several counters.
+        const float X=Stove ? -1.628f:-.911f;
+        const float Cap=Ridge+.771f, Sheet=Ridge-Slope*std::abs(Y);
+        const float Bottom=Stove ? 2.701f : Sheet-.022f;
+        B.tube(X,Y,(Bottom+Cap)*.5f,.254f,.254f,Cap-Bottom,Zinc);
+        B.tube(X,Y,Cap-.391f,.291f,.291f,.086f,Iron);
+        B.tube(X,Y,Cap-.919f,.283f,.283f,.065f,Rust);
+        B.tube(X,Y,Cap,.339f,.339f,.112f,Iron);
+        B.tube(X,Y,Cap+.092f,.194f,.194f,.131f,Char);
+        B.cone(X,Y,Cap+.208f,.387f,.387f,.209f,Iron);
+        strut(B,X,Y,Cap-.346f,X+1.088f,Y,Sheet+.034f,.034f,Iron);
     }
 
     inline void shack(Brush& B,float X,float Y,float Yaw,int Seed,float Scale,bool Open=false)
@@ -241,7 +247,12 @@ namespace Salvage
                 const bool Entry=Open && End>0 && I>=3 && I<=8;
                 const float Start=Entry ? 2.46f : Cut ? Fronts::Lintel:.29f;
                 const float BoardX=1.992f*S+.003f*((I*5+Seed)%3-1);
-                B.box(BoardX,D,(Top+Start)*.5f,.084f,.247f,Top-Start,board(I*7+Seed));
+                // Rotate the cut, not the wall. The stock cube runs its
+                // grain along Y. Stretching Z gave the entire back wall
+                // identical wavy cross-grain behind the counter.
+                if(Open && End<0)
+                    B.box(BoardX,D,(Top+Start)*.5f,.084f,Top-Start,.247f,board(I*7+Seed),0,0,90);
+                else B.box(BoardX,D,(Top+Start)*.5f,.084f,.247f,Top-Start,board(I*7+Seed));
                 if(Cut)
                     B.box(BoardX,D,(Fronts::Sill+.29f)*.5f,.084f,.247f,Fronts::Sill-.29f,board(I+Seed));
                 if(I%3==0)
@@ -329,7 +340,8 @@ namespace Salvage
         if(Seed==3 || Seed==5)
             B.box(2.15f,.763f,2.783f+(Seed%4)*.075f,.026f,.18f,.06f,Wick,0,0,0,true);
         roof(B,Slope,Seed%3==0 ? Petrol : (Seed%3==1 ? Zinc : Rust),Seed);
-        flue(B,-NearSide*1.334f,Ridge);
+        const bool Stove=Open && (Seed==Market::Fuel+1 || Seed==Market::Forge+1);
+        flue(B,Stove ? -1.457f:-NearSide*1.334f,Ridge,Slope,Stove);
         if (!Open && Seed%2==0) lamp(B,2.967f,-1.563f,1.936f);
         if (Seed==4)
         {
@@ -404,7 +416,7 @@ namespace Salvage
         {
             const float D=(I-8.5f)*.288f;
             B.box(0,D,.218f,4.113f,.273f,.064f,board(I));
-            B.box(-1.974f,D,1.303f,.087f,.279f,2.297f,board(I+4));
+            B.box(-1.974f,D,1.303f,.087f,2.297f,.279f,board(I+4),0,0,90);
         }
         for (int Side : {-1,1})
         {
@@ -457,10 +469,26 @@ namespace Salvage
         if (Kitchen)
         {
             // Salvaged enamel stockpot, ladle, tins and low camp stove.
-            B.tube(1.886f,-.936f,1.233f,.554f,.554f,.228f,Iron);
+            B.tube(1.886f,-.936f,1.237f,.554f,.554f,.214f,KettleBlue);
+            B.tube(1.886f,-.936f,1.325f,.559f,.559f,.016f,KettleRim);
             B.tube(1.886f,-.936f,1.362f,.582f,.582f,.038f,Tin);
-            B.tube(1.886f,-.936f,1.382f,.522f,.522f,.011f,Char);
-            B.tube(1.886f,-.838f,1.56f,.029f,.029f,.524f,Split,0,0,26);
+            B.tube(1.886f,-.936f,1.379f,.522f,.522f,.008f,Ochre);
+            // The working spoon moves in Jo's hand. Clip the spare to
+            // the far handle rather than leaving a second upright stick.
+            for(float S:{-1.f,1.f})
+            {
+                B.box(1.886f,-.936f+S*.326f,1.291f,.153f,.031f,.031f,Iron);
+                for(float D:{-1.f,1.f})
+                    B.box(1.886f+D*.078f,-.936f+S*.287f,1.291f,.023f,.097f,.031f,Iron);
+            }
+            B.tube(1.901f,-1.267f,1.316f,.025f,.025f,.426f,Split,0,90);
+            B.ball(2.103f,-1.267f,1.318f,.123f,.074f,.031f,Oak);
+            for(int I=0;I<14;++I)
+            {
+                const float A=I*2.4f,R=.069f+.013f*I;
+                B.ball(1.886f+R*std::cos(A),-.936f+R*std::sin(A),1.382f,.038f,.022f,.012f,
+                       I%3==0?Olive:I%3==1?Sap:Rust,32.f*I);
+            }
             B.box(-.611f,-1.58f,.627f,.853f,.883f,.764f,Iron);
             B.box(-.176f,-1.58f,.623f,.036f,.614f,.436f,Char);
             for (int I=0; I<4; ++I)
@@ -469,15 +497,21 @@ namespace Salvage
             B.cone(-.848f,-1.594f,4.343f,.387f,.387f,.203f,Iron);
             for (int I=0; I<6; ++I)
             {
-                B.tube(1.993f,.124f+I*.239f,1.242f,.157f,.157f,.236f,I%2==0 ? Rust : Zinc);
-                B.tube(1.993f,.124f+I*.239f,1.366f,.169f,.169f,.027f,Tin);
+                const float Row=.124f+I*.239f, X0=1.993f-.048f*(I%3),H=I==3?.159f:.197f+.023f*(I%3);
+                B.tube(X0,Row,1.131f+H*.5f,.157f,.157f,H,I%2==0 ? Rust : Zinc);
+                B.tube(X0,Row,1.131f+H*.42f,.159f,.159f,.084f,KettleRim);
+                B.tube(X0,Row,1.14f+H,.168f,.168f,.023f,Tin);
+                B.box(X0+.079f,Row,1.131f+H*.42f,.005f,.039f,.039f,I%3==0?KettleBlue:Rust,0,0,45);
             }
         }
         else
         {
             B.box(-.664f,.198f,.569f,2.112f,.884f,.227f,Canvas);
             B.tube(-1.449f,.198f,.767f,.281f,.281f,.859f,Olive,0,0,90);
-            B.box(1.842f,.583f,1.174f,.456f,1.124f,.074f,Sap,9);
+            // Bottom on the bench. The top meets the drawknife on the pull
+            // with a fraction of a millimetre of bite before the return.
+            constexpr float Bench=1.071f+.119f*.5f, Cut=1.213f;
+            B.box(1.842f,.583f,(Bench+Cut)*.5f,.456f,1.124f,Cut-Bench,Sap,9);
             B.tube(1.821f,-.266f,1.154f,.09f,.09f,.494f,Canvas,0,90);
             for (int I=0; I<4; ++I)
                 B.box(-1.899f,-.881f+I*.604f,1.626f,.039f,.497f,.65f,I==0 ? Canvas : Sap,0,0,I*4.f-6);
@@ -818,13 +852,18 @@ namespace Salvage
 
     inline void cookfire(Brush& B,float X,float Y)
     {
-        B.tube(X,Y,.035f,.568f,.568f,.066f,Char);
+        // The camp-facing edge of the hearth is a straight course of narrow
+        // stones. Keep the pot, sparks and sound on the same tripod centre.
+        B.tube(X,Y-.05f,.035f,.568f,.45f,.066f,Char);
         for (int I=0; I<11; ++I)
         {
             const float A=I*360.f/11, U=std::cos(A*Radians), V=std::sin(A*Radians);
-            B.ball(X+.309f*U,Y+.309f*V,.063f,.124f,.197f,.132f+.016f*(I%3),
-                   I%2==0 ? Slate : Fieldstone,A,9*float(I%3));
-            const float D=.058f*(1+I%3);
+            const unsigned Stone=I%2==0 ? Slate : Fieldstone;
+            if(V>.5f)
+                B.ball(X+.309f*U,Y+.193f,.063f,.158f,.079f,.146f+.016f*(I%3),Stone);
+            else
+                B.ball(X+.309f*U,Y+.309f*V,.063f,.124f,.197f,.132f+.016f*(I%3),Stone,A,9*float(I%3));
+            const float D=(V>.5f ? .041f : .058f)*(1+I%3);
             B.ball(X+D*U,Y+D*V,.078f,.117f,.084f,.07f,I%3==0 ? Wick : 0xdd531c,A,0,0,true);
         }
         for (int I=0; I<3; ++I)
@@ -836,18 +875,39 @@ namespace Salvage
         }
         B.tube(X,Y,.895f,.088f,.088f,.082f,Fir);
         B.tube(X,Y,.768f,.018f,.018f,.224f,Iron);
-        // The bail and bail lugs actually carry the pot under the tripod.
+        // A smaller travel pot clears the seated fisher's knee. The bail
+        // still runs from the hook to both lugs under the rolled rim.
         for (int Side : {-1,1})
         {
-            strut(B,X,Y,.678f,X,Y+.182f*Side,.474f,.022f,Zinc);
-            B.tube(X,Y+.185f*Side,.453f,.051f,.051f,.069f,Brass,0,0,90);
+            strut(B,X,Y,.678f,X,Y+.146f*Side,.474f,.022f,Zinc);
+            B.tube(X,Y+.147f*Side,.453f,.051f,.051f,.036f,Brass,0,0,90);
         }
-        B.ball(X,Y,.346f,.376f,.376f,.239f,Iron);
-        B.tube(X,Y,.409f,.361f,.361f,.155f,Iron);
-        B.tube(X,Y,.494f,.409f,.409f,.039f,Tin);
-        B.tube(X,Y,.514f,.359f,.359f,.016f,Char);
-        B.tube(X,Y,.524f,.31f,.31f,.009f,Ochre);
+        B.ball(X,Y,.346f,.311f,.311f,.239f,Iron);
+        B.tube(X,Y,.409f,.306f,.306f,.155f,Iron);
+        B.tube(X,Y,.494f,.336f,.336f,.039f,Tin);
+        B.tube(X,Y,.514f,.296f,.296f,.016f,Char);
+        B.tube(X,Y,.524f,.259f,.259f,.009f,Ochre);
         B.tube(X-.111f,Y,.597f,.029f,.029f,.299f,Split,0,42);
+    }
+
+    inline void netStool(Brush& B)
+    {
+        // A cut-down packing stool. Ada's seated trousers rest at 36 cm.
+        // Salvaged boat paint, square pegs and thread wound on the stretcher.
+        constexpr float X=.284f,Y=.215f;
+        for(int I=-1;I<=1;++I)
+            B.box(X+I*.107f,Y,.339f,.104f,.426f,.042f,I==0 ? Greywood : Fir);
+        for(float S:{-1.f,1.f})
+        {
+            for(float T:{-1.f,1.f})
+                B.box(X+.11f*S,Y+.17f*T,.16f,.042f,.055f,.32f,Beam);
+            B.box(X+.11f*S,Y,.274f,.049f,.396f,.076f,Petrol);
+            B.box(X,Y+.17f*S,.133f,.243f,.033f,.045f,Oak);
+            B.tube(X+.136f,Y+.17f*S,.274f,.021f,.021f,.014f,Brass,0,90);
+        }
+        B.tube(X+.11f,Y,.147f,.032f,.032f,.353f,Oak,0,0,90);
+        for(int I=0;I<5;++I)
+            B.tube(X+.11f,Y+.014f*(I-2),.147f,.053f,.053f,.013f,I==2 ? Rust : Canvas,0,0,90);
     }
 }
 
@@ -873,8 +933,18 @@ inline void camp(Brush& B)
         const float Y=(I-2.5f)*.296f;
         const unsigned Cloth=I==1 ? Canvas : Olive;
         B.box(-.529f,Y,.745f,1.387f,.301f,.042f,Cloth,0,56.7f);
-        B.box(.009f,Y,1.237f,.414f,.301f,.04f,Cloth,0,-26);
-        B.box(.194f,Y,1.116f,.029f,.301f,.088f+.034f*(I%3),I==4 ? Rust : Cloth);
+        // Two panels roll back to clear Ada's cap when she looks up.
+        if(I==3 || I==4)
+        {
+            B.box(-.0674f,Y,1.2743f,.244f,.301f,.04f,Cloth,0,-26);
+            B.tube(.028f,Y,1.205f,.059f,.059f,.3f,Cloth,0,0,90);
+            B.tube(.028f,Y,1.205f,.064f,.064f,.032f,I==4 ? Rust : Canvas,0,0,90);
+        }
+        else
+        {
+            B.box(.009f,Y,1.237f,.414f,.301f,.04f,Cloth,0,-26);
+            B.box(.194f,Y,1.116f,.029f,.301f,.088f+.034f*(I%3),Cloth);
+        }
         B.box(-.537f,Y+.146f,.765f,1.367f,.015f,.03f,Greywood,0,56.7f);
         const float Height=.189f+.169f*I;
         B.box(-.836f+I*.123f,-.816f,Height*.5f,.127f,.039f,Height,Petrol);
@@ -886,10 +956,11 @@ inline void camp(Brush& B)
     B.box(-.404f,.005f,.196f,.58f,.093f,.027f,Canvas);
     B.tube(-.407f,-.566f,.207f,.226f,.226f,.554f,Canvas,0,90);
     B.tube(-.407f,-.565f,.207f,.233f,.233f,.049f,Beam,0,90);
-    bundle(B,.334f,.653f,.014f,-19,.9f);
-    B.tube(.699f,.469f,.112f,.159f,.159f,.218f,Tin);
-    B.tube(.699f,.469f,.223f,.173f,.173f,.023f,Iron);
-    B.tube(.699f,.469f,.238f,.128f,.128f,.008f,Char);
+    netStool(B);
+    bundle(B,.37f,.8f,.014f,-8,.78f);
+    B.tube(.73f,.69f,.112f,.159f,.159f,.218f,Tin);
+    B.tube(.73f,.69f,.223f,.173f,.173f,.023f,Iron);
+    B.tube(.73f,.69f,.238f,.128f,.128f,.008f,Char);
     B.tube(.071f,.556f,.378f,.037f,.037f,.794f,Beam,0,14);
     B.box(.137f,.555f,.135f,.053f,.164f,.245f,Zinc,0,11);
     cookfire(B,.694f,-.271f);

@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#include "../Source/Lastwatch/MercyPrints.h"
 
 namespace lab {
 constexpr int N=4096;
@@ -936,8 +937,13 @@ void make(Path dest,int threads,int id){
 }
 namespace lab {
 #include "Letterpress.inl"
+#include "MercyPaper.inl"
 }
 int main(int argc,char** argv){
+    if(argc==4 && std::string(argv[3])=="paper"){
+        lab::paper::make(argv[1],std::clamp(std::atoi(argv[2]),1,12));
+        return 0;
+    }
     if(argc==4 && std::string(argv[3])=="track"){
         lab::make(argv[1],std::clamp(std::atoi(argv[2]),1,12),18);
         return 0;

@@ -1,8 +1,11 @@
 #pragma once
 
 #include "MarketLots.h"
+#include "MercyPrints.h"
+#include "Arsenal.h"
 #include "HouseFronts.h"
 #include "FrontierDress.h"
+#include <algorithm>
 
 // The shops share the same stock of timber and sheet metal as the pump and
 // kitchen. A single brush keeps the added walls, tools and painted lettering
@@ -161,7 +164,11 @@ inline void stacks(Brush& B,float X,float Y,float Peak,bool Brick,int Count)
         const float D=Y+.57f*J;
         if(Brick)
         {
-            B.box(X,D,Z-.828f,.514f,.471f,2.597f,Rust);
+            // The short pottery roof has three staggered stacks. The
+            // downhill flue used to pass through the ceiling into the aisle.
+            constexpr float CeilingTop=2.751f;
+            const float Bottom=std::max(CeilingTop,Z-2.1265f),Top=Z+.4705f;
+            B.box(X,D,.5f*(Bottom+Top),.514f,.471f,Top-Bottom,Rust);
             for(float S:{-.22f,.37f}) B.box(X,D,Z+S,.581f,.558f,.124f,Fieldstone);
             B.box(X,D,Z+.54f,.638f,.593f,.147f,Slate);
         }
@@ -174,20 +181,22 @@ inline void stacks(Brush& B,float X,float Y,float Peak,bool Brick,int Count)
     }
 }
 
-inline void face(Brush& B,float X,float Y,float Z,float Size)
+inline void face(Brush& B,float X,float Y,float Z,float Size,bool Printed=false)
 {
     B.tube(X,Y,Z,Size,Size,.176f,Char,0,90);
-    B.tube(X+.089f,Y,Z,.902f*Size,.902f*Size,.064f,Canvas,0,90);
-    for(int H=0;H<12;++H)
+    B.tube(X+.089f,Y,Z,.902f*Size,.902f*Size,.064f,Printed?Brass:Canvas,0,90);
+    if(!Printed)for(int H=0;H<12;++H)
     {
         const float A=H*30.f*Radians;
         B.box(X+.132f,Y+.355f*Size*std::sin(A),Z+.355f*Size*std::cos(A),
               .031f,.035f,H%3==0 ? .151f:.087f,Iron,0,0,30.f*H);
     }
-    // The minute hand still rests at the moment the two bells crossed.
-    strut(B,X+.162f,Y,Z,X+.162f,Y-.231f*Size,Z+.09f*Size,.056f,Iron);
-    strut(B,X+.17f,Y,Z,X+.17f,Y+.111f*Size,Z+.386f*Size,.046f,Iron);
-    B.tube(X+.191f,Y,Z,.102f,.102f,.077f,Brass,0,90);
+    // At 06:04, the river rose up the hill. The two hands are measured
+    // clockwise from twelve on the face that looks toward the aisle.
+    const float Hour=182.f*Radians,Minute=24.f*Radians;
+    strut(B,X+.153f,Y,Z,X+.153f,Y-.246f*Size*std::sin(Hour),Z+.246f*Size*std::cos(Hour),.032f,Iron);
+    strut(B,X+.17f,Y,Z,X+.17f,Y-.382f*Size*std::sin(Minute),Z+.382f*Size*std::cos(Minute),.021f,Iron);
+    B.tube(X+.166f,Y,Z,.067f,.067f,.089f,Brass,0,90);
 }
 
 inline void crest(Brush& B,Trade T,float Peak)
@@ -379,6 +388,34 @@ inline void roofline(Brush& B,Trade T)
     FrontierDress::gable(B,T,Eave,Peak);
 }
 
+// Tied pairs of fins and a wet, dark flank give the hanging catch a
+// silhouette from the door. Keep the hooks above the block, out of reach.
+inline void perch(Brush& B,float Y,float H,int I)
+{
+    constexpr float X=-1.616f;
+    constexpr unsigned Skin[]={0x517b72,0x627f86,0x629396};
+    const float W=.903f+.045f*(I+2);
+    const unsigned Hue=Skin[(I+2)%3];
+    B.tube(X,Y,(2.36f+H-.083f)*.5f,.016f,.016f,2.453f-H,Sap);
+    for(float S:{-1.f,1.f})
+        B.ball(X,Y+.045f*S,H-.04f,.033f,.066f,.164f,Ochre,0,0,43*S);
+    B.tube(X,Y,H-.086f,.071f,.094f,.024f,Sap);
+    B.ball(X,Y,H-.343f,.153f,.224f*W,.537f,Hue);
+    B.ball(X,Y+.041f,H-.358f,.136f,.175f*W,.468f,0xabc4ae);
+    B.ball(X,Y-.078f,H-.364f,.103f,.109f,.436f,0x315963);
+    B.ball(X,Y-.117f,H-.292f,.041f,.108f,.238f,Ochre,0,0,-11);
+    for(int J=0;J<4;++J)
+    {
+        const float Z=H-.203f-.057f*J;
+        B.ball(X+.062f,Y-.017f,Z,.035f,.117f,.024f,0x315963,0,0,-24.f+J*3.f);
+    }
+    B.ball(X+.062f,Y+.052f,H-.402f,.031f,.069f,.161f,Ochre,0,0,26);
+    B.ball(X,Y,H-.517f,.133f,.195f,.179f,Hue);
+    B.tube(X+.057f,Y-.016f,H-.536f,.052f,.052f,.028f,0xabc4ae,0,90);
+    B.tube(X+.074f,Y-.016f,H-.536f,.032f,.032f,.016f,Char,0,90);
+    B.ball(X+.084f,Y-.02f,H-.53f,.007f,.011f,.011f,Canvas);
+}
+
 inline void jar(Brush& B,float X,float Y,float Z,float H,unsigned Finish)
 {
     B.tube(X,Y,Z+.332f*H,H*.526f,H*.526f,H*.664f,Finish);
@@ -409,33 +446,58 @@ inline void cask(Brush& B,float X,float Y,float Z,float H)
     B.tube(X,Y,Z+H,.661f*H,.661f*H,.027f,Greywood);
 }
 
-inline void map(Brush& B,bool Chalk)
+// Give each print a real thickness, fixture and contact with the wall.
+// The dial and radio glass already have their own housings in work().
+inline void prints(Brush& B,Trade T)
 {
-    B.box(-1.901f,0,1.876f,.049f,1.652f,1.114f,Beam);
-    B.box(-1.86f,0,1.876f,.026f,1.567f,1.037f,Chalk ? Iron : Canvas);
-    if(Chalk)
+    using PrintShop::Mount;
+    for(const auto& P:PrintShop::Prints)
     {
-        hoop(B,-1.828f,.119f,1.856f,.328f,.024f,Ash,12);
-        hoop(B,-1.819f,-.217f,1.948f,.276f,.023f,Sap,12);
-        for(int I=0;I<3;++I)
-            B.box(-1.83f,.615f,1.683f+I*.084f,.024f,.153f-.027f*I,.022f,Sap);
-        B.box(-1.81f,.337f,1.381f,.128f,.677f,.038f,Fir);
-        B.box(-1.781f,.485f,1.413f,.023f,.131f,.026f,Canvas);
-    }
-    else
-    {
-        const float Road[]={.051f,.188f,.153f,.116f,-.07f,-.251f,-.197f,.134f};
-        for(int I=0;I<7;++I)
+        if(P.Shop!=T || P.Base==Mount::Dial || P.Base==Mount::Inset)continue;
+        const float X=P.X,Y=P.Y,Z=P.Z,W=P.Width,H=P.Height;
+        if(P.Base==Mount::Cloth)
         {
-            const float Y=I*.209f-.731f;
-            strut(B,-1.837f,Y,1.864f+Road[I],-1.837f,Y+.209f,
-                  1.864f+Road[I+1],.033f,Petrol);
-            if(I%2==0) B.box(-1.819f,Y+.137f,1.978f+Road[I],
-                              .018f,.102f,.095f,Rust,0,0,45);
+            const float Top=Z+H*.5f;
+            B.tube(X-.025f,Y,Top,.063f,.063f,W+.19f,Oak,0,0,90);
+            B.box(X-.013f,Y,Z,.02f,W,H,Rust);
+            for(float S:{-1.f,1.f})
+                B.box(X-.067f,Y+S*(W*.5f+.058f),Top,.12f,.042f,.106f,Iron);
+            for(int I=0;I<31;++I)
+            {
+                const float Drop=.026f+.012f*((I*17)%6);
+                B.box(X-.009f,Y+W*(I-15)/31.f,Z-H*.5f-Drop*.5f,
+                      .008f,.019f,Drop,I%5==1?Canvas:Rust,0,0,.4f*I-6);
+            }
+            continue;
         }
+        if(P.Base==Mount::Plate)
+        {
+            B.box(X-.022f,Y,Z,.039f,W+.014f,H+.014f,Greywood);
+            continue;
+        }
+        const bool Pin=P.Base==Mount::Pin;
+        const float Back=T==Mail ? -1.502f : T<Gunsmith ? -1.961f:-1.942f;
+        const float Edge=Pin?.021f:.049f;
+        B.box((X+Back-.003f)*.5f,Y,Z,X-Back-.003f,W+2*Edge,H+2*Edge,Pin?Beam:Oak);
         for(float S:{-1.f,1.f})
-            B.tube(-1.803f,S*.69f,2.315f,.067f,.067f,.081f,Brass,0,90);
-        B.box(-1.829f,-.517f,1.476f,.019f,.33f,.027f,Beam);
+        {
+            if(!Pin)
+            {
+                B.box(X+.004f,Y,Z+S*(H+Edge)*.5f,.038f,W+2*Edge,Edge,Fir);
+                B.box(X+.004f,Y+S*(W+Edge)*.5f,Z,.038f,Edge,H,Beam);
+            }
+            for(float D:{-1.f,1.f})
+            {
+                const float V=Y+S*(W*.5f+(Pin?-.033f:.022f)),U=Z+D*(H*.5f+(Pin?-.036f:.02f));
+                B.tube(X+(Pin?.002f:.024f),V,U,.029f,.029f,.022f,Brass,0,90);
+            }
+        }
+    }
+    if(T==School)
+    {
+        B.box(-1.81f,.337f,1.337f,.128f,.677f,.038f,Fir);
+        B.box(-1.781f,.485f,1.37f,.023f,.131f,.026f,Canvas);
+        B.box(-1.783f,.24f,1.371f,.023f,.116f,.027f,Rust,6);
     }
 }
 
@@ -460,9 +522,23 @@ inline void scope(Brush& B,float X,float Y,float Z)
     B.tube(X,Y,Z+.177f,.362f,.362f,.354f,Zinc);
     B.tube(X,Y,Z+.375f,.396f,.396f,.064f,Brass);
     B.tube(X,Y,Z+.441f,.226f,.226f,.131f,Beam);
-    B.tube(X,Y,Z+.621f,.164f,.164f,1.127f,Iron,-90,17);
-    B.tube(X,Y-.474f,Z+.766f,.225f,.225f,.162f,Brass,-90,17);
-    B.tube(X,Y+.46f,Z+.482f,.208f,.208f,.157f,Oak,-90,17);
+    // A single axis runs through the trunnion, tubes and both ends.
+    // Separate yaw and pitch used to leave the end caps in midair.
+    constexpr float Tilt=-73.f;
+    auto Sleeve=[&](float Along,float Width,float Length,unsigned Finish)
+    {
+        B.tube(X,Y+Along*std::sin(Tilt*Radians),Z+.621f+Along*std::cos(Tilt*Radians),
+               Width,Width,Length,Finish,0,0,Tilt);
+    };
+    B.tube(X,Y,Z+.558f,.142f,.142f,.201f,Brass);
+    B.tube(X,Y,Z+.621f,.178f,.178f,.249f,Oak,0,90);
+    B.tube(X+.133f,Y,Z+.621f,.083f,.083f,.033f,Brass,0,90);
+    Sleeve(.133f,.164f,.798f,Iron);
+    Sleeve(-.354f,.127f,.389f,Zinc);
+    Sleeve(.501f,.208f,.142f,Brass);
+    Sleeve(.57f,.166f,.014f,Petrol);
+    Sleeve(-.535f,.151f,.099f,Oak);
+    for(float A:{-.258f,.193f,.394f})Sleeve(A,.18f,.027f,Brass);
 }
 
 // Each counter has a particular task in progress. Keep the goods out of the
@@ -470,6 +546,7 @@ inline void scope(Brush& B,float X,float Y,float Z)
 inline void work(Brush& B,Trade T)
 {
     constexpr float X=-1.541f, Z=1.142f;
+    prints(B,T);
     switch(T)
     {
     case Grain:
@@ -494,9 +571,18 @@ inline void work(Brush& B,Trade T)
             B.box(-1.71f,0,1.268f+.377f*Row,.436f,2.112f,.055f,Oak);
         for(int Col=-3;Col<=3;++Col)
             B.box(-1.698f,.327f*Col,1.84f,.366f,.05f,1.157f,Fir);
+        // Small bundles actually sit on each shelf. Twine and a seal
+        // separate the incoming post from the ledger pinned to the rail.
         for(int I:{0,1,5,8,9,10,13,16})
-            B.box(-1.658f,(I%6-2.5f)*.327f,1.347f+(I/6)*.377f,.3f,.242f,.114f,
-                  I==13?Rust:Canvas,0,0,I%2 ? -6.f:0.f);
+        {
+            const float Y=(I%6-2.5f)*.327f,Base=1.296f+(I/6)*.377f;
+            const int Layers=I==13?5:I%3+1;
+            for(int J=0;J<Layers;++J)
+                B.box(-1.664f,Y,Base+.018f+J*.036f,.288f,.23f,.035f,
+                      I==13 && J==4?Rust:J%2?Canvas:0xf4e3c9,2.f*(J%4)-3);
+            B.box(-1.661f,Y,Base+.018f*Layers,.315f,.023f,.036f*Layers+.01f,Oak);
+            B.tube(-1.503f,Y,Base+.018f*Layers,.038f,.038f,.014f,Rust,0,90);
+        }
         for(int I=0;I<3;++I) letter(B,-1.382f,-.528f+I*.473f,1.169f,I*9.f-12);
         break;
     case Fuel:
@@ -523,39 +609,78 @@ inline void work(Brush& B,Trade T)
         letter(B,-1.444f,-.735f,1.167f,-24.f);
         break;
     case Tailor: case Saddler:
-        B.box(X,.211f,1.203f,.467f,.988f,.106f,Beam);
-        B.box(X,.492f,1.454f,.242f,.228f,.504f,Iron);
-        B.box(X,.153f,1.677f,.236f,.84f,.172f,Iron);
-        B.tube(X,-.183f,1.487f,.041f,.041f,.404f,Tin);
-        B.tube(X,.643f,1.678f,.315f,.315f,.072f,Brass,0,0,90);
-        B.box(-1.397f,-.119f,1.275f,.397f,.344f,.035f,T==Tailor ? Rust:Oak);
+    {
+        const bool Cloth=T==Tailor;
+        const unsigned Paint=Cloth?0x236163:Iron;
+        B.box(X,.211f,1.199f,.467f,.988f,.114f,Beam);
+        B.box(X,.492f,1.454f,.242f,.228f,.504f,Paint);
+        B.box(X,.153f,1.677f,.236f,.84f,.172f,Paint);
+        B.ball(X,.489f,1.576f,.236f,.32f,.286f,Paint);
+        B.tube(X,-.179f,1.628f,.173f,.173f,.311f,Paint);
+        B.tube(X,-.179f,1.502f,.177f,.177f,.047f,Brass);
+        B.tube(X,-.179f,1.411f,.042f,.042f,.176f,Tin);
+        B.tube(X,-.179f,1.337f,.015f,.015f,.106f,Iron);
+        B.box(X,-.176f,1.306f,.089f,.044f,.026f,Tin);
+        B.tube(X,.643f,1.678f,.315f,.315f,.085f,Brass,0,0,90);
+        B.tube(X,.643f,1.678f,.254f,.254f,.091f,Iron,0,0,90);
+        B.tube(X,.125f,1.817f,.108f,.108f,.128f,Cloth?0xb3392f:Canvas);
+        B.tube(X,.125f,1.892f,.124f,.124f,.031f,Oak);
+        B.box(X+.121f,.162f,1.639f,.015f,.77f,.014f,Brass);
+        for(float Y:{.495f,-.151f})
+        {
+            B.tube(X+.119f,Y,1.693f,.098f,.098f,.048f,Brass,0,90);
+            B.tube(X+.144f,Y,1.693f,.062f,.062f,.024f,Iron,0,90);
+        }
+        strut(B,X,.076f,1.854f,X,-.18f,1.776f,.006f,Canvas);
+        B.box(-1.397f,-.119f,1.275f,.397f,.344f,.035f,Cloth?0xb3392f:0x603927);
+        for(int Stitch=0;Stitch<10;++Stitch)
+            B.box(X+.023f+Stitch*.031f,-.179f,1.293f,.019f,.006f,.004f,Canvas);
         for(int I=0;I<2;++I)
         {
-            B.tube(X,-.489f-I*.219f,1.289f,.148f,.148f,.276f,I ? Olive:Rust);
-            B.tube(X,-.489f-I*.219f,1.437f,.182f,.182f,.037f,Sap);
+            const float Y=-.489f-I*.219f;
+            B.tube(X,Y,1.289f,.148f,.148f,.276f,I?Olive:0xb3392f);
+            for(float H:{1.159f,1.437f})B.tube(X,Y,H,.182f,.182f,.037f,Sap);
+            for(int J=0;J<7;++J)B.tube(X,Y,1.204f+J*.03f,.152f,.152f,.009f,I?Moss:Rust);
         }
         if(T==Saddler)
         {
             B.box(-1.602f,-1.394f,1.03f,.334f,.829f,1.395f,Beam);
-            B.ball(-1.602f,-1.394f,1.773f,.657f,1.094f,.32f,Oak);
-            B.box(-1.31f,-1.394f,1.51f,.098f,.633f,.617f,Ochre);
-            hoop(B,-1.232f,-1.394f,1.098f,.156f,.032f,Iron,8);
+            B.ball(-1.602f,-1.394f,1.773f,.657f,1.094f,.32f,0x422725);
+            B.ball(-1.574f,-1.785f,1.866f,.552f,.231f,.335f,0x603927,0,0,-18);
+            B.tube(-1.594f,-1.064f,1.942f,.092f,.092f,.264f,Beam,0,0,-14);
+            B.ball(-1.594f,-1.097f,2.069f,.161f,.147f,.078f,Brass);
+            B.box(-1.31f,-1.394f,1.51f,.098f,.633f,.617f,0x603927);
+            for(float S:{-1.f,1.f})
+            {
+                const float Y=-1.394f+S*.253f;
+                B.box(-1.25f,Y,1.515f,.029f,.066f,.588f,0x422725);
+                for(float H:{1.28f,1.681f,1.766f})B.tube(-1.231f,Y,H,.029f,.029f,.017f,Brass,0,90);
+            }
+            B.box(-1.241f,-1.394f,1.521f,.041f,.091f,.613f,0x422725);
+            hoop(B,-1.222f,-1.394f,1.098f,.156f,.032f,Brass,10);
+            B.box(-1.22f,-1.394f,.959f,.108f,.255f,.038f,Iron);
+            // Repaired traces on pegs, clear of the operator.
+            for(int J=0;J<3;++J)
+            {
+                const float Y=.594f-J*.309f;
+                B.tube(-1.847f,Y,2.284f,.042f,.042f,.201f,Oak,0,90);
+                hoop(B,-1.79f,Y,2.165f,.127f,.026f,0x603927,14);
+                B.box(-1.79f,Y,1.98f,.028f,.059f,.177f,0x422725);
+                B.box(-1.774f,Y,1.917f,.037f,.082f,.042f,Brass);
+            }
         }
         break;
+    }
     case Landing: case Herbarium:
         B.box(-1.714f,0,2.382f,.299f,2.402f,.062f,Fir);
         for(int I=-2;I<=2;++I)
         {
-            const float Y=I*.433f, H=2.157f-.111f*(I%2);
-            B.tube(-1.614f,Y,2.257f,.029f,.028f,.239f-.199f*(I%2),Sap);
-            B.box(-1.618f,Y,H,.05f,.156f,.156f,Brass,0,0,45);
-            if(T==Landing)
-            {
-                B.ball(-1.616f,Y,H-.313f,.174f,.262f,.588f,Tin,0,0,I*5.f);
-                B.tube(-1.533f,Y,H-.488f,.043f,.043f,.028f,Char,0,90);
-            }
+            const float Y=T==Landing?.244f+I*.372f:.165f+I*.402f, H=2.16f-.072f*(I%2);
+            if(T==Landing) perch(B,Y,H,I);
             else
             {
+                B.tube(-1.614f,Y,(2.36f+H)*.5f,.023f,.023f,2.37f-H,Sap);
+                B.box(-1.618f,Y,H,.05f,.112f,.112f,Brass,0,0,45);
                 B.ball(-1.643f,Y-.058f,H-.216f,.161f,.148f,.488f,Moss,0,0,19);
                 B.ball(-1.63f,Y+.078f,H-.193f,.145f,.146f,.38f,Olive,0,0,-24);
                 B.ball(-1.612f,Y,H-.255f,.189f,.107f,.409f,I==1 ? Rust:Petrol);
@@ -602,8 +727,38 @@ inline void work(Brush& B,Trade T)
                 {
                     B.box(-1.844f,S*.793f,H-.026f,.052f,.342f,.166f,Petrol);
                     B.box(-1.812f,S*.793f,H-.026f,.029f,.297f,.122f,Brass);
-                    for(int J=0;J<3;++J)
-                        B.box(-1.792f,S*.793f+.019f*J,H+.007f-.032f*J,.012f,.192f-.04f*J,.011f,Beam);
+                    // The inlaid case heads mark magazine capacity.
+                    // Opposite them, display the four kinds of rounds
+                    // for the Repeater and the Storm Bell's lightning.
+                    if(S>0)
+                    {
+                        const int Capacity=Arsenal::get(I?0:8).magazine;
+                        const int Row=I?6:3;
+                        const float D=I?.034f:.067f;
+                        for(int J=0;J<Capacity;++J)
+                        {
+                            const float Y=.793f+(J%Row-.5f*(Row-1))*(I?.042f:.083f);
+                            const float V=H-.026f+(I?(J/Row-.5f)*.042f:0.f);
+                            B.tube(-1.795f,Y,V,D,D,.012f,Iron,0,90);
+                            B.tube(-1.787f,Y,V,D*.48f,D*.48f,.009f,Zinc,0,90);
+                        }
+                    }
+                    else if(I)
+                    {
+                        constexpr unsigned Round[]={Iron,Rust,0x257dbc,0x315963};
+                        for(int J=0;J<4;++J)
+                        {
+                            const float Y=-.793f+(J-1.5f)*.064f;
+                            B.tube(-1.79f,Y,H-.038f,.028f,.028f,.052f,Round[J]);
+                            B.cone(-1.79f,Y,H+.001f,.026f,.026f,.032f,Tin);
+                        }
+                    }
+                    else
+                    {
+                        strut(B,-1.791f,-.853f,H+.02f,-1.791f,-.765f,H-.028f,.015f,Iron);
+                        strut(B,-1.791f,-.765f,H-.028f,-1.791f,-.819f,H-.026f,.015f,Iron);
+                        strut(B,-1.791f,-.819f,H-.026f,-1.791f,-.729f,H-.073f,.015f,Iron);
+                    }
                 }
             }
             B.box(-1.47f,0,1.176f,.328f,1.248f,.054f,Petrol);
@@ -629,7 +784,12 @@ inline void work(Brush& B,Trade T)
         {
             const float Y=I*.632f-.632f;
             const float H=I==1 ? 2.046f:1.756f;
-            if(I==1 && T==Clockmaker) { face(B,-1.611f,Y,H,.703f); continue; }
+            if(I==1 && T==Clockmaker)
+            {
+                B.tube(-1.748f,Y,H,.316f,.316f,.134f,Iron,0,90);
+                face(B,-1.611f,Y,H,.703f,true);
+                continue;
+            }
             const float D=I==1?.36f:.292f;
             hoop(B,-1.703f,Y,H,D,.054f,I==0 ? Brass:Zinc,10);
             for(int J=0;J<3;++J)
@@ -660,13 +820,29 @@ inline void work(Brush& B,Trade T)
         B.box(-1.67f,.061f,1.884f,.491f,1.581f,.092f,Fir);
         for(int I=0;I<5;++I)
         {
-            const unsigned Clay=I%3==0 ? Rust:I%3==1 ? Split:Petrol;
-            const float Y=I*.305f-.543f;
-            B.ball(X,Y,1.347f,.298f,.299f,.396f,Clay);
-            B.tube(X,Y,1.549f,.178f,.178f,.144f,Clay);
-            B.tube(X,Y,1.622f,.119f,.119f,.016f,Char);
-            B.tube(X,Y,2.06f,.265f,.265f,.265f,Clay);
-            B.tube(X,Y,2.197f,.227f,.227f,.013f,Beam);
+            // The old wood and sheet-metal swatches made the pottery
+            // read as barrels. Alternate slips, glaze collars and foot rings.
+            constexpr unsigned Slip[]={0xb46240,0xeac690,0x287372,0x304f73,0xb46240};
+            const unsigned Clay=Slip[I],Glaze=Slip[(I+2)%5];
+            const float Y=I*.305f-.543f,H=I%2?.298f:.358f;
+            B.tube(X,Y,Z+.017f,.182f,.182f,.034f,Glaze);
+            B.ball(X,Y,Z+.47f*H+.024f,.279f,.278f,H,Clay);
+            B.tube(X,Y,Z+H+.021f,.156f,.156f,.146f,Clay);
+            B.tube(X,Y,Z+H+.088f,.181f,.181f,.037f,Glaze);
+            B.tube(X,Y,Z+H+.107f,.123f,.123f,.008f,Char);
+            for(float A:{.47f,.59f})B.tube(X,Y,Z+A*H,.281f,.28f,.012f,Glaze);
+            const float Base=1.93f, Rise=I==2?.337f:I%2?.186f:.267f;
+            B.tube(X,Y,Base+Rise*.5f,.22f,.22f,Rise,Glaze);
+            B.tube(X,Y,Base+Rise-.014f,.238f,.238f,.032f,Clay);
+            B.tube(X,Y,Base+Rise+.003f,.194f,.194f,.009f,Char);
+            B.tube(X,Y,Base+.029f,.225f,.225f,.018f,Clay);
+            if(I%2)hoop(B,X,Y+.116f,Base+.099f,.055f,.021f,Clay,12);
+            else for(int J=-2;J<=2;++J)
+            {
+                const float A=J*.45f;
+                B.box(X+.109f*std::cos(A),Y+.109f*std::sin(A),Base+.142f,
+                      .012f,.029f,.029f,Clay,A/Radians,0,45);
+            }
         }
         break;
     case Cooper:
@@ -696,17 +872,25 @@ inline void work(Brush& B,Trade T)
         }
         else
         {
-            B.box(-1.296f,0,1.535f,.066f,.44f,.44f,Rust,0,0,45);
-            B.box(-1.251f,0,1.612f,.037f,.087f,.216f,Canvas);
-            B.box(-1.251f,0,1.391f,.034f,.066f,.066f,Canvas);
+            B.box(-1.315f,0,1.541f,.02f,.671f,.556f,Iron);
+            for(float S:{-1.f,1.f}) for(float D:{-1.f,1.f})
+                B.tube(-1.304f,S*.287f,1.541f+D*.232f,.029f,.029f,.018f,Brass,0,90);
             cask(B,X,1.441f,Floor,.827f);
         }
         break;
     }
     case Chapel: case Relics:
-        B.box(-1.861f,.009f,1.886f,.085f,1.184f,1.12f,Petrol);
-        hoop(B,-1.719f,-.177f,1.911f,.394f,.038f,Brass,12);
-        hoop(B,-1.648f,.178f,1.96f,.38f,.041f,Sap,12);
+        // The register hangs beside the brass spheres at the chapel.
+        // The observatory's rings stand out on pins above its sky chart.
+        if(T==Chapel)B.box(-1.879f,.334f,1.887f,.124f,1.199f,1.041f,Petrol);
+        for(float S:{-1.f,1.f})
+        {
+            const float Y=(T==Chapel?.334f:0.f)+S*.177f;
+            const float H=1.936f+S*.025f,X0=-1.684f+S*.035f;
+            hoop(B,X0,Y,H,.372f,.038f,S<0?Brass:Sap,16);
+            for(float D:{-1.f,1.f})
+                B.tube((X0-1.823f)*.5f,Y,H+D*.372f,.046f,.046f,X0+1.828f,Brass,0,90);
+        }
         if(T==Relics)
         {
             B.tube(X,0,1.269f,.551f,.551f,.242f,Slate);
@@ -725,7 +909,6 @@ inline void work(Brush& B,Trade T)
         if(T==Chapel) letter(B,X,0,1.184f,0);
         break;
     case School: case Survey: case Council:
-        map(B,T==School);
         if(T==Survey) scope(B,X,-.08f,Z);
         else if(T==Council)
         {
@@ -753,9 +936,9 @@ inline void work(Brush& B,Trade T)
         for(int I=0;I<2;++I)
         {
             const float H=1.486f+.516f*I;
-            B.box(-1.683f,0,H,.41f,1.67f,.066f,Oak);
+            B.box(-1.683f,.22f,H,.41f,1.636f,.066f,Oak);
             for(int J=-2;J<=2;++J)
-                jar(B,-1.629f,J*.258f,H+.036f,.378f-.027f*((I+J+2)%3),
+                jar(B,-1.629f,.22f+J*.258f,H+.036f,.378f-.027f*((I+J+2)%3),
                     (I+J)%2 ? Petrol:Olive);
         }
         for(int I=-1;I<=1;++I)

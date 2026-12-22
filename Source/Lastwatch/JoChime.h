@@ -8,8 +8,11 @@ namespace Watch::JoChime
 {
     // The children left a spoon on a cord as a dinner bell. A second place
     // is still set outside the cookhouse fence. All positions are in metres.
-    inline constexpr float PegX=2.245f, PegY=-11.68f, PegZ=1.92f, Lever=.398f;
-    inline constexpr float BowlX=2.555f, BowlZ=1.525f, Radius=.183f;
+    // Clear the serving window at standing eye height. Move the whole
+    // mechanism as one piece so the spoon still strikes the chipped lip.
+    inline constexpr float PegX=2.245f, PegY=-11.68f, PegZ=2.45f, Lever=.398f;
+    inline constexpr float BowlX=PegX+.310f, BowlZ=PegZ-.395f, Radius=.183f;
+    inline constexpr float MarksY=-11.634f;
     inline constexpr unsigned Deep=0x183b62, Blue=0x257dbc, White=0xe0edda, Tin=0x8f9385;
     inline constexpr unsigned Beam=0x553629, Cedar=0x9c6239, Weathered=0x775842, String=0xe1ad66;
     inline constexpr unsigned Coal=0x352e35, Leaf=0x267463, Olive=0x4a8c67, Sun=0xe6b456;
@@ -24,16 +27,22 @@ namespace Watch::JoChime
             B.box(X,-11.678f,.94f,.085f,.091f,.323f,Weathered,0,0,43);
             B.tube(X,-11.434f,.921f,.039f,.039f,.024f,Tin,0,0,90);
         }
-        B.box(2.185f,-11.829f,1.538f,.092f,.095f,.872f,Beam);
-        B.box(2.496f,-11.82f,1.927f,.748f,.124f,.094f,Weathered);
-        B.box(2.423f,-11.78f,1.938f,.064f,.14f,.143f,Tin);
-        B.box(2.182f,-11.774f,1.902f,.091f,.024f,.154f,Cedar);
+        constexpr float Foot=1.102f, Top=PegZ+.054f;
+        B.box(2.185f,-11.829f,(Top+Foot)*.5f,.092f,.095f,Top-Foot,Beam);
+        B.box(2.496f,-11.82f,PegZ+.007f,.748f,.124f,.094f,Weathered);
+        B.box(2.423f,-11.78f,PegZ+.018f,.064f,.14f,.143f,Tin);
+        B.box(2.182f,-11.774f,PegZ-.018f,.091f,.024f,.154f,Cedar);
+        B.box(2.185f,-11.829f,1.211f,.111f,.116f,.146f,Deep);
+        for(float Z:{1.205f,PegZ-.033f})
+            B.tube(2.185f,-11.763f,Z,.037f,.037f,.034f,Tin,0,0,90);
         B.tube(PegX,-11.743f,PegZ,.033f,.033f,.25f,Tin,0,0,90);
         B.tube(PegX,-11.625f,PegZ,.052f,.052f,.017f,Coal,0,0,90);
         for(float S : {-1.f,1.f})
         {
-            B.tube(BowlX+.072f*S,-11.723f,1.793f,.015f,.015f,.233f,String);
-            B.tube(BowlX+.072f*S,-11.725f,1.702f,.032f,.032f,.048f,Deep);
+            const float X=BowlX+.072f*S;
+            B.tube(X,-11.775f,PegZ-.015f,.023f,.023f,.15f,Tin,0,0,90);
+            B.tube(X,-11.723f,PegZ-.127f,.015f,.015f,.233f,String);
+            B.tube(X,-11.725f,BowlZ+.177f,.032f,.032f,.048f,Deep);
         }
         // Rolled edge, two layers of cobalt enamel and a hand-painted rim
         // with a chipped crescent. The four scuffs record the long third tap.
@@ -44,7 +53,7 @@ namespace Watch::JoChime
         B.tube(BowlX,-11.642f,BowlZ,.282f,.282f,.009f,White,0,0,90);
         for(int I=0;I<4;++I) {
             const float X=BowlX+(I-1.5f)*.05f;
-            B.box(X,-11.634f,BowlZ,.018f,.009f,I==JoRhythm::Held?.148f:.077f,Deep,0,11.f);
+            B.box(X,MarksY,BowlZ,.018f,.009f,I==JoRhythm::Held?.148f:.077f,Deep,0,11.f);
         }
         for(int I=0;I<5;++I)
         {

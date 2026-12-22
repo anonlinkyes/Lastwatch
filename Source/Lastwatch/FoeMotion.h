@@ -114,6 +114,7 @@ struct FState
     // their previous support state or are in the air.
     int32 StepSide=INDEX_NONE;
     FVector StepPoint=FVector::ZeroVector;
+    FVector Apron=FVector::ZeroVector;
 };
 
 // Bind once when the instanced geometry is created. The horned one's
@@ -163,6 +164,17 @@ inline constexpr FGait Gaits[] = {
     {116, .620f, 10, 13, 4.6f, 2.7f, 17, 80, 159, 2.2f},
     {172, .590f, 17, 18, 4.1f, 5.5f, 25, 121, 215, 1.7f}
 };
+
+// The filtered motion is normalized for body sway. The cast also needs
+// these units to recover the two feet's relative speeds through a bend.
+inline constexpr double TurnScale=3.4;      // radians per second
+inline constexpr float TravelScale=220.f;   // centimetres per second
+inline constexpr float CoastSeconds=.065f; // hold through gaps between poses
+
+inline float StanceEnd(int32 Kind,int32 Side,float Limp)
+{
+    return Gaits[Kind].Stance+(Kind==1 ? (Side ? .035f:-.035f):0.f)-Side*.085f*Limp;
+}
 
 struct FLimb
 {
@@ -327,12 +339,21 @@ inline float Smooth(float Value)
     return U*U*(3.f - 2.f*U);
 }
 
+inline double ApronLift(const FVector& Apron,const FVector& Position)
+{
+    const FVector Delta=Position-Apron;
+    const float OverX=Smooth(float((55.-FMath::Abs(Delta.X))/15.5));
+    const float OverY=Smooth(float((245.-FMath::Abs(Delta.Y))/15.5));
+    return Apron.Z*OverX*OverY;
+}
+
 // The distance clock supplies a nominal foot position. A planted boot
 // stays in the previous world frame through a turn or short shove. If
 // the body is thrown beyond that reach, the boot has to leave the floor.
 // The brief catch step is independent of animation or network sample rate.
 inline void Brace(FFootContact& C,const FTransform& Root,int32 Kind,int32 Side,
-                  float Dt,float Swing,float Effort,bool bOtherUp,FVector& Boot,FQuat& Turn)
+                  float Dt,float Swing,float Effort,bool bHold,FVector& Boot,FQuat& Turn,
+                  double PivotRadius=0.,bool bSettling=false)
 {
     const double Sign=Side ? 1. : -1.;
     const bool bSupport=Swing<=0.f || Effort<.00015f;
@@ -345,16 +366,26 @@ inline void Brace(FFootContact& C,const FTransform& Root,int32 Kind,int32 Side,
         const double Twist=Relative.AngularDistance(FQuat::Identity);
         // While turning, let the other boot finish its step first where
         // the extra reach does not pull the shins through each other.
-        const bool bPivot=bOtherUp && Twist>.09;
-        const bool bTooFar=Error.SizeSquared2D()>Limit*Limit*(bPivot ? 2.45 : 1.) ||
-            Twist>(bPivot ? .79 : .43) || Local.Y*Sign<6.;
+        const bool bPivot=bHold && Twist>.09;
+        const double Angle=bPivot ? .79 : .43;
+        // The wide cast can turn in place through an arc longer than
+        // the forward-step tolerance. Allow that arc while supporting
+        // the opposite foot, then lift from the actual resting point.
+        const double Radius=Twist>.09 ? PivotRadius:0.;
+        // Blending into idle or a limp shortens the target stride. Leave
+        // the loaded foot where it landed while the weight transfers.
+        // Allow a full authored reach plus a little overshoot.
+        const double Reach=bSettling ? .4*Gaits[Kind].Cycle:0.;
+        const double Limit2=bSettling && bHold ? Reach*Reach:
+            bPivot ? FMath::Max(2.45*Limit*Limit,FMath::Square(Angle*Radius)):Limit*Limit;
+        const bool bTooFar=Error.SizeSquared2D()>Limit2 || Twist>Angle || Local.Y*Sign<6.;
         if (bSupport && !bTooFar)
         {
             Boot=Local;
             Turn=Relative;
             return;
         }
-        C.Release=Error.GetClampedToMaxSize(Limit);
+        C.Release=Error.GetClampedToMaxSize(FMath::Max3(Limit,Radius,Reach));
         C.ReleaseTurn=Relative;
         C.bDown=false;
         if (bSupport) C.Step=1;
@@ -510,6 +541,7 @@ inline void Update(FState& State, int32 Kind, float Dt, float Clock, float Dista
                    const FTransform* WorldRoot = nullptr, bool bContact = true,const FAim& Aim={})
 {
     State.StepSide=INDEX_NONE;
+    State.Apron=Aim.Apron;
     const FGait& Gait = Gaits[Kind];
     const float Seed = FMath::Frac(float(Id)*.618034f);
     const float Character = Seed*2.f-1.f;
@@ -524,7 +556,7 @@ inline void Update(FState& State, int32 Kind, float Dt, float Clock, float Dista
             const double Seconds=FMath::Max(.006,double(Dt));
             const FQuat DeltaTurn=State.LastFacing.Inverse()*WorldRoot->GetRotation();
             const double HeadingDelta=FMath::UnwindRadians(2.*FMath::Atan2(DeltaTurn.Z,DeltaTurn.W));
-            const float Requested=FMath::Clamp(float(HeadingDelta/(Seconds*3.4)),-1.f,1.f);
+            const float Requested=FMath::Clamp(float(HeadingDelta/(Seconds*TurnScale)),-1.f,1.f);
             State.Turning+=(Requested-State.Turning)*(1.f-FMath::Exp(-Dt*14.f));
             const bool bThrown=FlashLeft>0 && Delta.X>Seconds*333.;
             DistanceCm=bThrown ? 0.f : float(FMath::Max(0.,Delta.X));
@@ -587,7 +619,7 @@ inline void Update(FState& State, int32 Kind, float Dt, float Clock, float Dista
     // Hold through gaps between network samples. Distance alone winds the
     // cycle, so movement slows immediately under frost or injury.
     State.Phase = FMath::Frac(State.Phase + double(DistanceCm)/Cycle);
-    State.Coast = DistanceCm > .001f ? .065f : FMath::Max(0.f, State.Coast-Dt);
+    State.Coast = DistanceCm > .001f ? CoastSeconds : FMath::Max(0.f, State.Coast-Dt);
     const float Blend = 1.f-FMath::Exp(-15.f*Dt);
     State.Effort += ((State.Coast > 0 ? 1.f : 0.f) - State.Effort)*Blend;
     State.Limp += ((bCrippled ? 1.f : 0.f) - State.Limp)*Blend;
@@ -646,7 +678,7 @@ inline void Update(FState& State, int32 Kind, float Dt, float Clock, float Dista
     // A sudden stop throws the loose end forward. A turn pulls it out
     // from the shoulder, then the heavier leather gear catches up. Keep
     // these rotations relative to the attachment, never the arms or IK.
-    const float Pace=Dt>.00001f ? FMath::Clamp(DistanceCm/(Dt*220.f),0.f,1.7f) : State.Travel;
+    const float Pace=Dt>.00001f ? FMath::Clamp(DistanceCm/(Dt*TravelScale),0.f,1.7f) : State.Travel;
     if (bFirst || Dt>.25f) State.Travel=Pace;
     const float Surge=(Pace-State.Travel)*FMath::Exp(-5.f*Dt);
     State.Travel+=(Pace-State.Travel)*(1.f-FMath::Exp(-10.f*Dt));
@@ -708,8 +740,8 @@ inline void Update(FState& State, int32 Kind, float Dt, float Clock, float Dista
         const float Sign = Side ? 1.f : -1.f;
         const float P = FMath::Frac(Phase + Side*.5f);
         const float Drag = Side ? State.Limp : 0.f;
-        const float Contact = Gait.Stance + (Kind == 1 ? .035f*Sign : 0.f);
-        const float Stance = Contact - Drag*.085f;
+        const float Contact = StanceEnd(Kind,Side,0.f);
+        const float Stance = StanceEnd(Kind,Side,State.Limp);
         const float U = FMath::Max(0.f, (P-Stance)/(1.f-Stance));
         // During stance dX/dDistance = -1. The swing reclaims a full cycle
         // with matching velocity at both endpoints and a soft toe roll.
@@ -732,12 +764,7 @@ inline void Update(FState& State, int32 Kind, float Dt, float Clock, float Dista
             // The stone threshold stays under a destroyed gate. Query the
             // planted world frame to prevent skating up an edge during a turn.
             if (Aim.Apron.Z>0)
-            {
-                const FVector Delta=WorldRoot->TransformPosition(Boot)-Aim.Apron;
-                const float OverX=Smooth(float((55.-FMath::Abs(Delta.X))/15.5));
-                const float OverY=Smooth(float((245.-FMath::Abs(Delta.Y))/15.5));
-                Boot.Z+=Aim.Apron.Z*OverX*OverY;
-            }
+                Boot.Z+=ApronLift(Aim.Apron,WorldRoot->TransformPosition(Boot));
             if (!bFirst && !bDown && State.Contacts[Side].bDown)
             {
                 State.StepSide=Side;

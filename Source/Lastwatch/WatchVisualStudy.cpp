@@ -8,6 +8,8 @@
 #include "WatchRosterGallery.h"
 #include "MarketLedger.h"
 #include "TestHouseViews.h"
+#include "MercyWalkthrough.h"
+#include "WatchTreadStudy.h"
 #include "WatchHUD.h"
 #include "LetterCache.h"
 #include "SixArt.h"
@@ -32,6 +34,7 @@ struct FWatchVisualPass
 {
     FWatchScoreStudy Score;
     FWatchGaitFilm Film;
+    FWatchTreadStudy Treads;
     bool bScore=false,bFilm=false,bGallery=false,bDone=false,bFail=false,bExtended=false;
     int32 Test=0,Frame=0,Shots=0,Casts=0,ScoreState=0,Total=0;
     int32 GearHits=0,MagicHits=0,Letters=0;
@@ -67,6 +70,21 @@ struct FWatchVisualPass
         Block(TEXT("Land"),0,8);
         Block(TEXT("Spells"),10,10);
         Block(TEXT("Arms"),20,16);
+        if(Set.Equals(TEXT("Cylinder"),ESearchCase::IgnoreCase)) Block(TEXT("Cylinder"),25,1);
+        if(Set.Equals(TEXT("Hatch"),ESearchCase::IgnoreCase)) Block(TEXT("Hatch"),Watch::Walkthrough::Hatch,6);
+        if(Set.Equals(TEXT("Doors"),ESearchCase::IgnoreCase)) Block(TEXT("Doors"),Watch::Walkthrough::Door,Watch::Market::Count);
+        if(Set.Equals(TEXT("Showers"),ESearchCase::IgnoreCase))
+            Block(TEXT("Showers"),Watch::Walkthrough::WeatherDoor,UE_ARRAY_COUNT(Watch::Walkthrough::RainShops));
+        if(Set.Equals(TEXT("Treads"),ESearchCase::IgnoreCase))
+        {
+            Treads.Injury=FParse::Param(Args,TEXT("TreadInjury"));
+            Block(TEXT("Treads"),FWatchTreadStudy::First+(Treads.Injury?6:0),
+                  Treads.Injury?3:FWatchTreadStudy::Count);
+            int32 Rate=60;
+            FParse::Value(Args,TEXT("TreadRate="),Rate);
+            if(Rate==30 || Rate==120) Treads.Rate=Rate;
+            Treads.Stop=!Treads.Injury && FParse::Param(Args,TEXT("TreadStop"));
+        }
         if(Set.Equals(TEXT("Edges"),ESearchCase::IgnoreCase)) Block(TEXT("Edges"),32,4);
         Block(TEXT("Journal"),40,12);
         Block(TEXT("Field"),60,9);
@@ -224,6 +242,8 @@ struct FWatchVisualPass
                 }
             }
         }
+        else if(Watch::Walkthrough::includes(SceneNo)) Watch::Walkthrough::start(M,SceneNo,Yaw,Pitch);
+        else if(FWatchTreadStudy::Includes(SceneNo)) Treads.Start(M,SceneNo,Yaw,Pitch);
         else if(SceneNo>=700 && SceneNo<700+Watch::Market::Places)
         {
             const int32 Visit=SceneNo-700;
@@ -1246,6 +1266,8 @@ struct FWatchVisualPass
         constexpr float Dt=1.f/60.f;
         const int32 N=Order[Test];
         auto& P=M.players[0];
+        if(Watch::Walkthrough::includes(N)) return Watch::Walkthrough::walk(M,N,Frame);
+        if(FWatchTreadStudy::Includes(N)) return Treads.Move(M,Frame);
         if(N>=700 && N<700+Watch::Market::Places)
         {
             M.clock+=Dt;
@@ -1527,10 +1549,31 @@ struct FWatchVisualPass
             if(Frame==19) Save(TEXT("A-Ready"));
             if(Frame==39 && !P.melee()) Save(TEXT("B-Aim"));
             if(Frame==(P.melee()?50:41)) Save(TEXT("C-Strike"));
-            if(!P.melee() && Frame==54+FMath::RoundToInt(P.reloadSeconds()*35)) Save(TEXT("D-Load"));
+            if(N==25 && Set.Equals(TEXT("Cylinder"),ESearchCase::IgnoreCase))
+            {
+                for(int32 Percent:{10,19,24,26,32,44,48,52,55,60,63,68,76,88,97})
+                    if(Frame==54+FMath::RoundToInt(P.reloadSeconds()*Percent*.6f))
+                        Save(*FString::Printf(TEXT("Load%02d"),Percent));
+            }
+            else if(!P.melee() && Frame==54+FMath::RoundToInt(P.reloadSeconds()*35)) Save(TEXT("D-Load"));
             if(bExtended && !P.melee() && Frame==54+FMath::RoundToInt(P.reloadSeconds()*15)) Save(TEXT("C-Unseat"));
             if(bExtended && !P.melee() && Frame==54+FMath::RoundToInt(P.reloadSeconds()*44)) Save(TEXT("E-Rack"));
             if(!P.melee() && Frame==Limit-2) Verify(P.ammo==P.capacity() && P.reload<=0,TEXT("restored magazine"));
+        }
+        else if(Watch::Walkthrough::includes(N))
+        {
+            const bool AtHatch=N<Watch::Walkthrough::Door;
+            Limit=AtHatch ? 83:172;
+            Verify(Watch::Walkthrough::passed(M,N,Frame),TEXT("Walk to counter and out through door"));
+            if(Frame==23 && (AtHatch || N>=Watch::Walkthrough::WeatherDoor)) Save(TEXT("Approach"));
+            if(AtHatch && Frame==76) Save(TEXT("Serve"));
+            if(!AtHatch && Frame==54) Save(TEXT("Enter"));
+            if(!AtHatch && Frame==94) Save(TEXT("Bench"));
+        }
+        else if(FWatchTreadStudy::Includes(N))
+        {
+            Limit=4*Treads.Rate;
+            if(Frame==2*Treads.Rate)Save(TEXT("Stride"));
         }
         else if(N>=700 && N<700+Watch::Market::Places)
         {
@@ -1874,13 +1917,22 @@ void AWatchController::StageGallery(AWatchPawn* Body)
         const bool Show=Party->Page==EWatchPage::Play && Bench.players[0].armed() && (Id<100 || bRoster || (Id>=160 && Id<190) || (Id>=198 && Id<204) || bInspect);
         if(auto* HUD=GetHUD()) HUD->bShowHUD=Id<100 || (Id>=110 && Id<119) || bRoster || Id==152 || (Id>=160 && Id<190) || (Id>=198 && Id<217) || (bInspect && Id<740);
         if(Body->Gun->IsVisible()!=Show) Body->Gun->SetVisibility(Show,true);
-        ShowWorld(Body,Bench,1.f/60.f);
+        const bool Treading=FWatchTreadStudy::Includes(Id);
+        Watch::HunterStudy::FSample Probe;
+        Watch::Foley::Frame Audio;
+        Probe.Audio=&Audio;
+        {
+            TGuardValue<Watch::HunterStudy::FSample*> Guard(Watch::HunterStudy::Capture,Treading ? &Probe:nullptr);
+            ShowWorld(Body,Bench,Treading ? 1.f/Run.Treads.Rate : 1.f/60.f);
+        }
         // Boot cost varies with a cold shader cache. Do not spend the
         // first weapon's draw and sight frames behind the travel curtain.
         if(((Id>=20 && Id<36) || Id>=700) && Run.Frame==1 && (!Scene->TerrainReady() || Scene->TerrainFade()>0.f))return;
         // A-Ready must show the settled grip. Draw timing depends on
         // the weapon, and a warm shader cache can expose a mid-draw pose.
         if(Id>=20 && Id<36 && Run.Frame==1 && Rifle.DrawPhase<.999f)return;
+        if(Treading && Run.Frame>0)
+            Run.Verify(Run.Treads.Record(Run.Frame,Probe,Run.Out),TEXT("Rendered sole and mixed footstep"));
         if(Id>=760 && Id<765)
         {
             if(Run.Frame==74)

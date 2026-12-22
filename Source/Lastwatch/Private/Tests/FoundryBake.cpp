@@ -315,9 +315,10 @@ bool FWatchPortableArt::RunTest(const FString&)
     if(!FApp::IsUnattended() || !FParse::Param(Args,TEXT("WatchFoundry")) ||
         !FParse::Param(Args,TEXT("PortableArt"))) return true;
     for(const TCHAR* Tile:{TEXT("WeatheredSkin"),TEXT("Herringbone"),TEXT("Limewash"),
-        TEXT("FerryEnamel"),TEXT("MercySigns"),TEXT("CartTrack")})
+        TEXT("FerryEnamel"),TEXT("MercySigns"),TEXT("CartTrack"),TEXT("MercyPaper")})
     for(const TCHAR* Layer:{TEXT("CR"),TEXT("N")})
     {
+        if(FParse::Param(Args,TEXT("MercyPaper")) && FCString::Strcmp(Tile,TEXT("MercyPaper"))!=0)continue;
         const FString Key=FString::Printf(TEXT("T_%s_%s"),Tile,Layer);
         const FString Path=TEXT("/Game/Art/Morning/")+Key;
         UTexture2D* Texture=LoadObject<UTexture2D>(nullptr,*(Path+TEXT(".")+Key));

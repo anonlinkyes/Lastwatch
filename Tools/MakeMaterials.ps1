@@ -1,6 +1,6 @@
 #requires -Version 7.0
 # Offline, original seamless material baker. Uses the installed x64 compiler.
-param([int]$Threads=5,[string]$Target="Build\ArtSource",[switch]$Sky,[switch]$World,[switch]$Hide,[switch]$Gear,[switch]$Pelt,[switch]$Mercy,[switch]$Signs,[switch]$Track)
+param([int]$Threads=5,[string]$Target="Build\ArtSource",[switch]$Sky,[switch]$World,[switch]$Hide,[switch]$Gear,[switch]$Pelt,[switch]$Mercy,[switch]$Signs,[switch]$Track,[switch]$Paper)
 $ErrorActionPreference="Stop"
 if ($Hide -and ($Sky -or $World)) { throw 'Bake -Hide separately from -Sky or -World.' }
 if ($Gear -and ($Sky -or $World -or $Hide)) { throw 'Bake -Gear separately from other studies.' }
@@ -21,6 +21,7 @@ try {
     & cl.exe /nologo /O2 /fp:fast /std:c++17 /W4 /EHsc /utf-8 (Join-Path $PSScriptRoot 'MaterialLab.cpp') /Fe:MaterialLab.exe
     if ($LASTEXITCODE) { throw 'Material baker compilation failed.' }
     if ($Track) { & .\MaterialLab.exe $dest $Threads track }
+    elseif ($Paper) { & .\MaterialLab.exe $dest $Threads paper }
     elseif ($Signs) { & .\MaterialLab.exe $dest $Threads signs }
     elseif ($Mercy) { & .\MaterialLab.exe $dest $Threads mercy }
     elseif ($Sky) { & .\MaterialLab.exe $dest $Threads sky }

@@ -33,6 +33,10 @@ bool FWatchChimeTest::RunTest(const FString&)
     Watch::Brush Shelf,Spoon;
     Bell::service(Shelf);
     Bell::spoon(Spoon);
+    // The player can approach at x=2.65, directly in front of the plate.
+    // Include the full outline of the pendulum during its downward swing.
+    TestTrue(TEXT("Bell and swinging spoon clear the standing view of Jo"),
+        Bell::BowlZ-Bell::Radius>1.83f && Bell::PegZ-Bell::Lever-.06f>1.83f);
     const float Centre=Bell::BowlX-Bell::Radius;
     const auto Tip=[](float Pitch)
     {
