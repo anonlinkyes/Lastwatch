@@ -95,7 +95,7 @@ struct FRifleMotion
         }
     };
 
-    FActionPhase LoadPhase, ToolPhase;
+    FActionPhase LoadPhase, ToolPhase, ChangePhase, CastPhase;
     bool bReplicated=false, bStowing=false, bRenderPace=false;
     float SwingDelay=0, SwingLeft=0, Swing=0;
     int32 HitSerial=INDEX_NONE;
@@ -120,6 +120,25 @@ struct FRifleMotion
         }
         const float Strength=Impact==1 ? 1.f : .575f;
         return Strength*(1.f-Ease(.024f,.074f,ContactDelay))*Ease(ContactDelay,ContactDelay+.026f,Past);
+    }
+
+    // A weapon change and a prayer lower the whole rig. Their timers arrive
+    // with the reload's, so they need the same clock between packets. The
+    // model changes at the lowest point, and only the match may pass it.
+    float ChangeDip(float Dt,float Clock,float Left,float Duration)
+    {
+        const float Phase=ChangePhase.Sample(Dt,Clock,0,0,Left,Duration,bReplicated);
+        if (Left<=0) return 0;
+        const float Shown=bStowing ? FMath::Min(Phase,.5f) : FMath::Max(Phase,.5f);
+        return 1.f-Ease(0.f,1.f,FMath::Abs(1.f-2.f*Shown));
+    }
+    float CastDip(float Dt,float Clock,float Left)
+    {
+        constexpr float Span=.63f;
+        const float Phase=CastPhase.Sample(Dt,Clock,0,0,Left,Span,bReplicated);
+        if (Left<=0) return 0;
+        const float Shown=Span*(1.f-Phase);
+        return Ease(0.f,.22f,Shown)*(1.f-Ease(.5f,Span,Shown));
     }
 
     float JumpSpeed(float Clock,float Height,float Vertical)
