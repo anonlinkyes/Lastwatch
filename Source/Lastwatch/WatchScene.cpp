@@ -282,11 +282,20 @@ USceneComponent* AWatchScene::Build(USceneComponent* Parent, const Watch::Brush&
     }
     for (auto& Pair : Groups)
     {
-        auto* Mesh = MakeBatch(Group, Pair.Key, bShadows);
-        Mesh->AddInstances(Pair.Value, false, false, false);
-        Mesh->RegisterComponent();
+        if(bQueueTown)
+            TownAdds.Add(FTownBatch{Group,Pair.Key,bShadows,MoveTemp(Pair.Value)});
+        else AttachBatch(Group,Pair.Key,bShadows,Pair.Value);
     }
     return Group;
+}
+
+void AWatchScene::AttachBatch(USceneComponent* Parent,uint32 Key,bool Shadows,const TArray<FTransform>& Instances)
+{
+    auto* Mesh=MakeBatch(Parent,Key,Shadows);
+    // Harvest variants and relics can change before the queued mesh arrives.
+    Mesh->SetVisibility(Parent->IsVisible());
+    Mesh->AddInstances(Instances,false,false,false);
+    Mesh->RegisterComponent();
 }
 
 UPointLightComponent* AWatchScene::MakeLight(const FVector& Location, uint32 Rgb, float Radius)

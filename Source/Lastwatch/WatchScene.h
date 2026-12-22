@@ -50,7 +50,11 @@ public:
     void CloseOpening();
     void ReportMaterials() const;
     bool StageValley(unsigned Seed,bool Journey,bool Relief,float DeltaSeconds);
-    bool TerrainReady() const { return !Terrain; }
+    bool TerrainReady() const { return !Terrain && TownAdds.IsEmpty() && TownDrops.IsEmpty(); }
+    bool CanPlay(unsigned Seed,bool Relief) const
+    {
+        return RegionRoot && RegionSeed==Seed && bRoad==(Seed!=0) && bOutpost==Relief && ValleyOpacity<=0.f;
+    }
     float TerrainFade() const { return ValleyOpacity; }
     // A keeper loaded at sunrise has no active fire, shot or prayer.
     void ResumeAtDawn() { FeedbackSeed=0; BrassShots=SeenShots=SeenCast=INDEX_NONE; }
@@ -100,6 +104,19 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> FireLayers;
     unsigned RegionSeed = 0;
     TSharedPtr<Valley::FStream> Terrain;
+    struct FTownBatch
+    {
+        TWeakObjectPtr<USceneComponent> Parent;
+        uint32 Key;
+        bool Shadows;
+        TArray<FTransform> Instances;
+    };
+    TArray<FTownBatch> TownAdds;
+    TArray<TWeakObjectPtr<USceneComponent>> TownDrops;
+    bool bQueueTown=false;
+    double TownStart=0., TownPeak=0.;
+    void AdvanceTown(double SliceStart);
+    void AttachBatch(USceneComponent* Parent,uint32 Key,bool Shadows,const TArray<FTransform>& Instances);
     float ValleyOpacity=0;
     bool bRoad = false, bOutpost = false;
     UPROPERTY(Transient) TObjectPtr<USceneComponent> Landmark;

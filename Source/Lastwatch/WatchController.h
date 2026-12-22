@@ -68,6 +68,7 @@ private:
     uint32 LastWorld = 0;
     float LastWorldTime = -1.f;
     bool bSuppressFire = false;
+    bool bWaitingForWorld = false;
     uint8 TriggerSequence = 0;
     uint8 SeenTrigger = 0;
     float SendIn = 0.f;
@@ -160,6 +161,7 @@ private:
     bool bProbeBonded = false;
     float ProbeShutdown = -1.f;
     TSharedPtr<struct FWatchDawnProbe> DawnProbe;
+    TSharedPtr<struct FWatchNetMotion> NetMotion;
     void NetworkProbe(const Watch::Match& Match, float DeltaTime);
     int32 ProbeStep = 0;
     int32 ProbeFrames = 0;

@@ -8,6 +8,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "Async/Async.h"
+#include "Async/ParallelFor.h"
 
 namespace Valley
 {
@@ -110,92 +111,96 @@ static void Prepare(FPages& Pages,const FCanvasMesh& Data,ESection Section)
     for(int32 Layer=0;Layer<LayerCount;++Layer)
     {
         if(Triangles[Layer].IsEmpty()) continue;
-        int32 Remaining=Triangles[Layer].Num();
-        FProcMeshSection* Output=nullptr;
-        for(const int32 First:Triangles[Layer])
+        const int32 Count=Triangles[Layer].Num();
+        const int32 PageCount=FMath::DivideAndRoundUp(Count,PageTriangles);
+        const int32 Base=Pages.AddDefaulted(PageCount);
+        // Keep the generator's random streams and draw order deterministic.
+        // Each task reads immutable faces and owns one preassigned page.
+        ParallelFor(PageCount,[&](int32 Index)
         {
-            if(!Output || Output->ProcIndexBuffer.Num()==PageTriangles*3)
+            auto& Page=Pages[Base+Index];
+            Page.Layer=ELayer(Layer);
+            Page.Group=Section;
+            auto* Output=&Page.Mesh;
+            const int32 Offset=Index*PageTriangles;
+            const int32 End=FMath::Min(Offset+PageTriangles,Count);
+            Output->ProcVertexBuffer.Reserve(3*(End-Offset));
+            Output->ProcIndexBuffer.Reserve(3*(End-Offset));
+            for(int32 Tri=Offset;Tri<End;++Tri)
             {
-                auto& Page=Pages.AddDefaulted_GetRef();
-                Page.Layer=ELayer(Layer);
-                Page.Group=Section;
-                Output=&Page.Mesh;
-                const int32 Vertices=3*FMath::Min(Remaining,PageTriangles);
-                Output->ProcVertexBuffer.Reserve(Vertices);
-                Output->ProcIndexBuffer.Reserve(Vertices);
-            }
-            --Remaining;
-            const FVector Normal=Data.Normals[First];
-            const bool Herb=(Data.Swatches[First/3]&VergeFlora::Rooted)!=0;
-            // On a steep face planar ground UVs become near-parallel,
-            // pulling every chip into a tall pale stripe. Project the
-            // ridge rock from the most face-on axis of the actual triangle.
-            const bool Cliff=Section==ESection::Ridge && (Layer==Shale || Layer==Drift || Layer==Dune);
-            int32 AxisIndex=2;
-            bool Reverse=false;
-            if (Cliff)
-            {
-                const FVector Winding=FVector::CrossProduct(Data.Positions[First+2]-Data.Positions[First],
-                    Data.Positions[First+1]-Data.Positions[First]);
-                const FVector Plane=Winding.GetAbs();
-                if (Plane.X>Plane.Z || Plane.Y>Plane.Z) AxisIndex=Plane.X>Plane.Y ? 0 : 1;
-                Reverse=AxisIndex==0 ? Winding.X<0 : AxisIndex==1 ? Winding.Y>0 : Winding.Z<0;
-            }
-            FVector Along=Layer==Bark ? FVector(Normal.Y,-Normal.X,0.) :
-                FVector::ForwardVector-Normal*Normal.X;
-            if(!Along.Normalize()) Along=(FVector::RightVector-Normal*Normal.Y).GetSafeNormal();
-            if(Along.IsNearlyZero()) Along=FVector::ForwardVector;
-            for(int32 I=First;I<First+3;++I)
-            {
-                const FVector Point=Data.Positions[I]*.01;
-                Output->ProcIndexBuffer.Add(Output->ProcVertexBuffer.Num());
-                auto& Vertex=Output->ProcVertexBuffer.AddDefaulted_GetRef();
-                Vertex.Position=Data.Positions[I];
-                Output->SectionLocalBox+=Vertex.Position;
-                const FVector Corner=Data.Normals[I];
-                Vertex.Normal=Corner;
-                Vertex.Color=Data.Colors[I].ToFColor(false);
+                const int32 First=Triangles[Layer][Tri];
+                const FVector Normal=Data.Normals[First];
+                const bool Herb=(Data.Swatches[First/3]&VergeFlora::Rooted)!=0;
+                // On a steep face planar ground UVs become near-parallel,
+                // pulling every chip into a tall pale stripe. Project the
+                // ridge rock from the most face-on axis of the actual triangle.
+                const bool Cliff=Section==ESection::Ridge && (Layer==Shale || Layer==Drift || Layer==Dune);
+                int32 AxisIndex=2;
+                bool Reverse=false;
                 if (Cliff)
                 {
-                    // The tangent follows a contour of constant texture V.
-                    // This keeps the normal map in register on the faces
-                    // where the winding is opposite the projection.
-                    const FVector Row=AxisIndex==2 ? FVector::RightVector : FVector::UpVector;
-                    const FVector Column=AxisIndex==0 ? FVector::RightVector : FVector::ForwardVector;
-                    FVector Axis=FVector::CrossProduct(Row*.34-Column*.042,Corner);
-                    if (!Axis.Normalize()) Axis=Along;
-                    Vertex.Tangent=FProcMeshTangent(Reverse ? -Axis : Axis,Reverse);
+                    const FVector Winding=FVector::CrossProduct(Data.Positions[First+2]-Data.Positions[First],
+                        Data.Positions[First+1]-Data.Positions[First]);
+                    const FVector Plane=Winding.GetAbs();
+                    if (Plane.X>Plane.Z || Plane.Y>Plane.Z) AxisIndex=Plane.X>Plane.Y ? 0 : 1;
+                    Reverse=AxisIndex==0 ? Winding.X<0 : AxisIndex==1 ? Winding.Y>0 : Winding.Z<0;
                 }
-                else if (Corner!=Normal)
+                FVector Along=Layer==Bark ? FVector(Normal.Y,-Normal.X,0.) :
+                    FVector::ForwardVector-Normal*Normal.X;
+                if(!Along.Normalize()) Along=(FVector::RightVector-Normal*Normal.Y).GetSafeNormal();
+                if(Along.IsNearlyZero()) Along=FVector::ForwardVector;
+                for(int32 I=First;I<First+3;++I)
                 {
-                    FVector Axis=Along-Corner*FVector::DotProduct(Corner,Along);
-                    if (!Axis.Normalize())
-                        Axis=FVector::CrossProduct(Corner,FMath::Abs(Corner.Z)<.87 ?
-                            FVector::UpVector : FVector::ForwardVector).GetSafeNormal();
-                    Vertex.Tangent=FProcMeshTangent(Axis,false);
+                    const FVector Point=Data.Positions[I]*.01;
+                    Output->ProcIndexBuffer.Add(Output->ProcVertexBuffer.Num());
+                    auto& Vertex=Output->ProcVertexBuffer.AddDefaulted_GetRef();
+                    Vertex.Position=Data.Positions[I];
+                    Output->SectionLocalBox+=Vertex.Position;
+                    const FVector Corner=Data.Normals[I];
+                    Vertex.Normal=Corner;
+                    Vertex.Color=Data.Colors[I].ToFColor(false);
+                    if (Cliff)
+                    {
+                        // The tangent follows a contour of constant texture V.
+                        // This keeps the normal map in register on the faces
+                        // where the winding is opposite the projection.
+                        const FVector Row=AxisIndex==2 ? FVector::RightVector : FVector::UpVector;
+                        const FVector Column=AxisIndex==0 ? FVector::RightVector : FVector::ForwardVector;
+                        FVector Axis=FVector::CrossProduct(Row*.34-Column*.042,Corner);
+                        if (!Axis.Normalize()) Axis=Along;
+                        Vertex.Tangent=FProcMeshTangent(Reverse ? -Axis : Axis,Reverse);
+                    }
+                    else if (Corner!=Normal)
+                    {
+                        FVector Axis=Along-Corner*FVector::DotProduct(Corner,Along);
+                        if (!Axis.Normalize())
+                            Axis=FVector::CrossProduct(Corner,FMath::Abs(Corner.Z)<.87 ?
+                                FVector::UpVector : FVector::ForwardVector).GetSafeNormal();
+                        Vertex.Tangent=FProcMeshTangent(Axis,false);
+                    }
+                    else Vertex.Tangent=FProcMeshTangent(Along,Layer==Bark);
+                    const bool Tree=Section==ESection::Orchard;
+                    // The cutout atlas occupies UV0. UV1.y restores the wood
+                    // wind phase so a tree still moves as one at its forks.
+                    // For ground fans the tile-local V is a root-to-tip ramp.
+                    const bool Card=Layer==Canopy;
+                    const double Lean=Tree ? FMath::Clamp((Point.Z-.15)*.186,0.,1.52) :
+                        Card ? Leaves::bendWeight(Data.UV[I]) : Herb ? Data.UV[I].Y :
+                        FMath::Clamp((Point.Z-.013)*1.25,0.,.43);
+                    const double Depth=Card ? (Tree ? Point.X*.69+Point.Y*.71 : Point.X) :
+                        FMath::Clamp((-Point.Z-.30)*.8,0.,1.);
+                    Vertex.UV1=FVector2D(Lean,Depth);
+                    if (Card) Vertex.UV0=Data.UV[I];
+                    else if (Cliff)
+                    {
+                        const double U=AxisIndex==0 ? Point.Y : Point.X;
+                        const double V=AxisIndex==2 ? Point.Y : Point.Z;
+                        Vertex.UV0=FVector2D(.34*U+.042*V,.34*V-.042*U);
+                    }
+                    else Vertex.UV0=VergeFlora::surfaceUV(ELayer(Layer),Tree,Point,Data.UV[I]);
                 }
-                else Vertex.Tangent=FProcMeshTangent(Along,Layer==Bark);
-                const bool Tree=Section==ESection::Orchard;
-                // The cutout atlas occupies UV0. UV1.y restores the wood
-                // wind phase so a tree still moves as one at its forks.
-                // For ground fans the tile-local V is a root-to-tip ramp.
-                const bool Card=Layer==Canopy;
-                const double Lean=Tree ? FMath::Clamp((Point.Z-.15)*.186,0.,1.52) :
-                    Card ? Leaves::bendWeight(Data.UV[I]) : Herb ? Data.UV[I].Y :
-                    FMath::Clamp((Point.Z-.013)*1.25,0.,.43);
-                const double Depth=Card ? (Tree ? Point.X*.69+Point.Y*.71 : Point.X) :
-                    FMath::Clamp((-Point.Z-.30)*.8,0.,1.);
-                Vertex.UV1=FVector2D(Lean,Depth);
-                if (Card) Vertex.UV0=Data.UV[I];
-                else if (Cliff)
-                {
-                    const double U=AxisIndex==0 ? Point.Y : Point.X;
-                    const double V=AxisIndex==2 ? Point.Y : Point.Z;
-                    Vertex.UV0=FVector2D(.34*U+.042*V,.34*V-.042*U);
-                }
-                else Vertex.UV0=VergeFlora::surfaceUV(ELayer(Layer),Tree,Point,Data.UV[I]);
             }
-        }
+        },EParallelForFlags::BackgroundPriority);
         UE_LOG(LogTemp,Display,TEXT("LASTWATCH SURFACE group=%d layer=%d triangles=%d"),
             int32(Section),Layer,Triangles[Layer].Num());
     }
@@ -305,6 +310,19 @@ static void VillageFloor(FCanvasMesh& Mesh,uint32 Seed)
 static FPages Generate(uint32 Seed,bool Journey)
 {
     FCanvasMesh Ridges,Verge,Pines;
+    // Size for the usual valley, without imposing a cap on denser seeds.
+    const auto Reserve=[](FCanvasMesh& Mesh,int32 Faces)
+    {
+        Mesh.Positions.Reserve(Faces*3);
+        Mesh.Normals.Reserve(Faces*3);
+        Mesh.Colors.Reserve(Faces*3);
+        Mesh.Indices.Reserve(Faces*3);
+        Mesh.UV.Reserve(Faces*3);
+        Mesh.Swatches.Reserve(Faces);
+    };
+    Reserve(Ridges,40000);
+    Reserve(Verge,Journey ? 176000 : 90000);
+    Reserve(Pines,Journey ? 280000 : 145000);
     Verge.Random.Initialize(Seed ? int32(Seed):970015);
     if(Watch::Regions::biome(Seed)==Watch::Regions::Autumn)
     {
@@ -329,7 +347,7 @@ struct FStream
     TFuture<FPages> Pending;
     FPages Pages;
     int32 Next=0;
-    double Start=0,Peak=0;
+    double Start=0,Peak=0,WorkerMs=0;
 
     void Launch()
     {
@@ -369,6 +387,7 @@ bool Advance(FStream& Stream,AActor* Scene,USceneComponent* Parent,const FLayers
             return false;
         }
         Stream.Pages=MoveTemp(Result);
+        Stream.WorkerMs=(FPlatformTime::Seconds()-Stream.Start)*1000.;
     }
     if(!ensure(Layers.Num()==LayerCount && !Stream.Pages.IsEmpty())) return false;
     const double Begin=FPlatformTime::Seconds();
@@ -382,16 +401,25 @@ bool Advance(FStream& Stream,AActor* Scene,USceneComponent* Parent,const FLayers
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->SetCastShadow(Page.Group!=ESection::Ridge);
         Mesh->SetBoundsScale(1.025f);
-        Mesh->SetProcMeshSection(0,Page.Mesh);
+        // SetProcMeshSection copies its argument. Publish the exact bounds
+        // and flags, then move the two large buffers before registration.
+        // These render-only pages never participate in collision cooking.
+        check(!Page.Mesh.bEnableCollision && !Mesh->IsRegistered());
+        FProcMeshSection Header;
+        Header.SectionLocalBox=Page.Mesh.SectionLocalBox;
+        Header.bSectionVisible=Page.Mesh.bSectionVisible;
+        Mesh->SetProcMeshSection(0,Header);
+        auto* Section=Mesh->GetProcMeshSection(0);
+        Section->ProcVertexBuffer=MoveTemp(Page.Mesh.ProcVertexBuffer);
+        Section->ProcIndexBuffer=MoveTemp(Page.Mesh.ProcIndexBuffer);
         Mesh->SetMaterial(0,Layers[Page.Layer]);
         Mesh->RegisterComponent();
-        Page.Mesh.Reset();
     }
     while(Stream.Next<Stream.Pages.Num() && FPlatformTime::Seconds()-Begin<.002);
     Stream.Peak=FMath::Max(Stream.Peak,FPlatformTime::Seconds()-Begin);
     if(Stream.Next<Stream.Pages.Num()) return false;
-    UE_LOG(LogTemp,Display,TEXT("LASTWATCH TERRAIN ready seed=%u journey=%d pages=%d wallMs=%.2f peakUploadMs=%.2f"),
-        Stream.Wanted,int32(Stream.bJourney),Stream.Next,(FPlatformTime::Seconds()-Stream.Start)*1000.,Stream.Peak*1000.);
+    UE_LOG(LogTemp,Display,TEXT("LASTWATCH TERRAIN ready seed=%u journey=%d pages=%d wallMs=%.2f peakUploadMs=%.2f firstUploadMs=%.2f"),
+        Stream.Wanted,int32(Stream.bJourney),Stream.Next,(FPlatformTime::Seconds()-Stream.Start)*1000.,Stream.Peak*1000.,Stream.WorkerMs);
     Stream.Pages.Reset();
     return true;
 }

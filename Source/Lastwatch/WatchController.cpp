@@ -433,7 +433,21 @@ void AWatchController::PlayerTick(float DeltaTime)
     else if (Party && Party->IsTestingRoom() && FParse::Param(FCommandLine::Get(), TEXT("WatchNetProbe"))) NetworkProbe(*Match, DeltaTime);
     else
 #endif
-    if (!bMenu) ReadControls(DeltaTime);
+    if (!bMenu)
+    {
+        // Test the destination too. On travel the previous world may still
+        // be fully visible until Present runs later in this very tick.
+        const bool Waiting=!Scene->CanPlay(Match->seed,Match->wayline);
+        if(Waiting)
+        {
+            if(!bWaitingForWorld) ServerLower(TriggerSequence);
+            bFiring=bSight=false;
+            bSuppressFire=Party && IsInputKeyDown(Party->Keys[EWatchKey::Shoot]);
+            SendIn=0.f;
+        }
+        else ReadControls(DeltaTime);
+        bWaitingForWorld=Waiting;
+    }
     const auto& Local=Match->players[Slot];
     const bool ShowGun=!bMenu && Local.armed() && Local.hp>0;
     if(Body->Gun->IsVisible()!=ShowGun) Body->Gun->SetVisibility(ShowGun,true);
@@ -565,7 +579,7 @@ void AWatchController::MenuProbe()
 void AWatchController::ControlProbe(float DeltaTime)
 {
     const Watch::Match* Match = ViewMatch();
-    if (!Match || Slot != 0 || !FApp::IsUnattended()) return;
+    if (!Match || Slot != 0 || !FApp::IsUnattended() || TerrainFade()>0.f) return;
     const Watch::Player& P = Match->players[0];
     const FInputDeviceId Device = FInputDeviceId::CreateFromInternalId(0);
     auto Button = [&](const FKey& Key, bool bDown)

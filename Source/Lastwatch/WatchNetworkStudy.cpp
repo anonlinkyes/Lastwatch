@@ -6,6 +6,7 @@
 #include "WatchParty.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "InputCoreTypes.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/App.h"
@@ -80,6 +81,12 @@ struct FWatchDawnProbe
 
 // The headless test drives the same owner RPCs as human players. The host and
 // the client must independently observe a kill by the remote slot to pass.
+struct FWatchNetMotion
+{
+    double LastX=0, PeakStep=0, PeakLead=0;
+    int32 Samples=0, Holds=0, Reversals=0;
+};
+
 void AWatchController::NetworkProbe(const Watch::Match& Match, float DeltaTime)
 {
     if (ProbeShutdown >= 0.f)
@@ -127,6 +134,36 @@ void AWatchController::NetworkProbe(const Watch::Match& Match, float DeltaTime)
     }
     if (Match.count() != 2 || Slot < 0 || Slot > 1) return;
     const auto& Local = Match.players[Slot];
+    if(FParse::Param(FCommandLine::Get(),TEXT("WatchNetMotion")))
+    {
+        // Same straight stretch on each side of the connection. Sample
+        // the rendered pawn, not just the newest replicated coordinates.
+        if(TerrainFade()>0.f || !GetPawn()) return;
+        if(!NetMotion) NetMotion=MakeShared<FWatchNetMotion>();
+        auto& Run=*NetMotion;
+        const double X=GetPawn()->GetActorLocation().X;
+        if(X<800.)
+        {
+            ServerControls(1,0,0,0,false,false,TriggerSequence,1);
+            if(Run.LastX>=300.)
+            {
+                const double Step=X-Run.LastX;
+                ++Run.Samples;
+                Run.Holds+=FMath::Abs(Step)<.005;
+                Run.Reversals+=Step<-.005;
+                Run.PeakLead=FMath::Max(Run.PeakLead,X-100.*Local.x);
+                Run.PeakStep=FMath::Max(Run.PeakStep,Step);
+            }
+            Run.LastX=X;
+            return;
+        }
+        ServerLower(TriggerSequence);
+        const bool Good=Run.Samples>5 && !Run.Reversals && Run.PeakLead<.1;
+        UE_LOG(LogTemp,Display,TEXT("LASTWATCH NET MOTION %s slot=%d samples=%d holds=%d reversals=%d peakStepCm=%.2f leadCm=%.2f"),
+            Good ? TEXT("PASS") : TEXT("FAIL"),Slot,Run.Samples,Run.Holds,Run.Reversals,Run.PeakStep,Run.PeakLead);
+        ProbeShutdown=HasAuthority() ? 5.f : 2.f;
+        return;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("WatchSeededNet")))
     {
         // WatchRoomProbe additionally requires an unattended, NoSteam game
