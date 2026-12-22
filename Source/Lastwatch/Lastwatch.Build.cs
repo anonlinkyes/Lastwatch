@@ -16,7 +16,8 @@ public class Lastwatch : ModuleRules
         RuntimeDependencies.Add("$(ProjectDir)/Content/Sounds/MercyField.wav", StagedFileType.UFS);
         PrivateDependencyModuleNames.AddRange(new[] { "ProceduralMeshComponent", "ApplicationCore", "OnlineSubsystem", "CoreOnline", "SlateCore", "RHI", "RenderCore" });
         if (target.bBuildEditor)
-            PrivateDependencyModuleNames.AddRange(new[] { "MeshDescription", "StaticMeshDescription", "AssetRegistry" });
+            PrivateDependencyModuleNames.AddRange(new[] { "MeshDescription", "StaticMeshDescription", "AssetRegistry",
+                "SkeletalMeshDescription", "SkeletalMeshUtilitiesCommon", "AnimationCore" });
         if (target.Platform == UnrealTargetPlatform.Win64)
             PrivateDependencyModuleNames.AddRange(new[] { "Sockets", "SteamSockets", "Steamworks" });
     }

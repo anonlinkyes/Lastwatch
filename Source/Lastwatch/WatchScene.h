@@ -32,6 +32,9 @@ class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UStaticMesh;
+class USkeletalMesh;
+class UPoseableMeshComponent;
+class UAnimSequence;
 class UStaticMeshComponent;
 class UTexture2D;
 class UCameraComponent;
@@ -75,6 +78,12 @@ private:
     UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Profiles;
     UPROPERTY() TObjectPtr<UStaticMesh> WestBell;
     UPROPERTY() TObjectPtr<UStaticMesh> MercyGuard;
+    UPROPERTY() TObjectPtr<USkeletalMesh> FoundryArms;
+    UPROPERTY() TArray<TObjectPtr<UStaticMesh>> FoundryRifle;
+    UPROPERTY() TArray<TObjectPtr<UAnimSequence>> FoundryActions;
+    UPROPERTY(Transient) TMap<uint32,TObjectPtr<UMaterialInstanceDynamic>> GloveDyes;
+    void LoadFoundry();
+    void AnimateArms(UPoseableMeshComponent& Arms,const FRifleMotion& Motion);
     UStaticMeshComponent* Mount(USceneComponent* Parent,UStaticMesh* Model,FVector Position);
     UStaticMesh* ShapeFor(uint32 Key) const;
     UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
@@ -171,6 +180,8 @@ private:
     // automatically release them when that pawn leaves or the map changes.
     struct FWeaponView
     {
+        TWeakObjectPtr<UPoseableMeshComponent> Arms;
+        TWeakObjectPtr<UStaticMeshComponent> Shoe;
         int32 Id=INDEX_NONE, Parts=INDEX_NONE;
         TWeakObjectPtr<USceneComponent> Cartridges[6];
         TWeakObjectPtr<USceneComponent> FeedPointer;

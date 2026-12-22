@@ -30,7 +30,7 @@ if import_atlas:
     if not assets.save_loaded_asset(tex,only_if_is_dirty=False):
         raise RuntimeError("Could not save "+path)
 ue.log("HORIZON ATLAS "+str(tex.blueprint_get_size_x())+" x "+str(tex.blueprint_get_size_y()))
-matname="M_MercySky"
+matname="M_MercySkyOvercast"
 # The running game's class defaults root references to the previous sky.
 # Never delete a live material graph from its own authoring commandlet.
 if assets.does_asset_exist(root+"/"+matname):
@@ -216,6 +216,26 @@ float cirrus=smoothstep(.18,.72,stroke+.12*stars.r)*high;
 sky=lerp(sky,cream,(.134*high+.32*cirrus)*mist);
 sky=lerp(sky,vapour,cover*(.84+.13*Rain));
 sky+=float3(.17,.10,.059)*(.27+.73*gold)*strip*exp(-4.*h)*clear*(1.-night);
+// Rain is the Cover parameter. Real rain fronts begin at .96, well above
+// the mist, ferry and dust settings. A high continuous stratus sheet sits
+// behind the textured lower scud. Obscure the solar disc, conjunction and
+// stars even in cloud troughs. Retain the flash within the deck below.
+float bank=smoothstep(.755,.96,Rain);
+float thunder=smoothstep(.96,1.,Rain);
+float broad=saturate(.64*upper.r+.29*upper.g+.07*lower.b);
+float strata=smoothstep(.21,.77,broad+.19*(cumulus-.5));
+float relief=saturate(.49*band+.32*lee+.24*filaments+.13*(scud.b-.5));
+float deckLight=saturate(.19+.58*relief+.23*(1.-strata));
+float3 slate=lerp(float3(.145,.183,.232),float3(.027,.035,.068),night);
+float3 pearl=lerp(float3(.89,.932,.952),float3(.134,.149,.221),night);
+float3 ceiling=lerp(slate,pearl,deckLight);
+ceiling*=1.-.28*thunder-.12*smoothstep(.03,.9,h);
+ceiling+=float3(.49,.37,.25)*(.24*gold+.086*(1.-night))*pow(sun,5.)*(1.-.87*thunder);
+float3 wetHaze=lerp(float3(.605,.686,.754),float3(.092,.107,.164),night);
+wetHaze*=1.-.25*thunder;
+ceiling=lerp(wetHaze,ceiling,smoothstep(.009,.158,h));
+ceiling+=float3(.135,.061,.035)*gold*strip*(1.-.84*thunder);
+sky=lerp(sky,ceiling,bank);
 sky+=Flare*float3(.105,.121,.21)*(.19+.57*upper.r);
 sky=lerp(sky,float3(.205,.055,.066)+sky*.55,Fall*.54);
 return max(.0003,sky*Palette.rgb);

@@ -22,9 +22,9 @@ constexpr FProfile Profile[]={
     {TEXT("Breeze"),      0,    0,    0,    .49f, 0,    .13f, .04f},
     {TEXT("Leaf fall"),   0,    0,    0,    .72f, 0,    .22f, .08f},
     {TEXT("Mist"),        0,    0,    0,    .17f, 0,    .63f, .93f},
-    {TEXT("Drizzle"),     .31f, 0,    0,    .28f, 0,    .61f, .54f},
-    {TEXT("Rain"),        .72f, 0,    0,    .45f, 0,    .77f, .53f},
-    {TEXT("Storm"),       1,    0,    0,    .90f, 1,    .99f, .95f},
+    {TEXT("Drizzle"),     .31f, 0,    0,    .28f, 0,    .96f, .68f},
+    {TEXT("Rain"),        .72f, 0,    0,    .45f, 0,    .99f, .87f},
+    {TEXT("Storm"),       1,    0,    0,    .90f, 1,    1,    1},
     {TEXT("Flurries"),    0,    .36f, 0,    .41f, 0,    .35f, .23f},
     {TEXT("Snow"),        0,    .74f, 0,    .26f, 0,    .63f, .64f},
     {TEXT("Snow squall"), 0,    1,    0,    .86f, .88f, .92f, 1},
@@ -33,7 +33,7 @@ constexpr FProfile Profile[]={
     {TEXT("Dust storm"),  0,    0,    1,    .91f, 1,    .76f, 1},
     {TEXT("Salt breeze"), 0,    0,    0,    .55f, 0,    .06f, .16f},
     {TEXT("Sea mist"),    0,    0,    0,    .37f, 0,    .49f, .86f},
-    {TEXT("Showers"),     .42f, 0,    0,    .58f, 0,    .39f, .32f}
+    {TEXT("Showers"),     .42f, 0,    0,    .58f, 0,    .97f, .71f}
 };
 static_assert(Showers+1==UE_ARRAY_COUNT(Profile));
 
@@ -84,8 +84,20 @@ FState sample(unsigned Seed,float Time,int Biome,float Night)
     W.Snow=FMath::Lerp(A.Snow,B.Snow,K);
     W.Dust=FMath::Lerp(A.Dust,B.Dust,K);
     W.Storm=FMath::Lerp(A.Storm,B.Storm,K);
-    const float Cloud=FMath::Lerp(A.Cloud,B.Cloud,K);
-    const float Haze=FMath::Lerp(A.Haze,B.Haze,K);
+    // The deck beats the first drops to the village and lingers over
+    // the road after the last one. Evaluate from the clock so late joins
+    // and both directions across the route seam see the same ceiling.
+    const FProfile& Previous=Profile[Front((Cell+Cells-1)%Cells)];
+    constexpr float Lead=5.f, Tail=4.f;
+    const bool Clearing=Previous.Rain>0 && A.Rain==0 && Seconds<Tail;
+    const FProfile& From=Clearing ? Previous : A;
+    const FProfile& To=Clearing ? A : B;
+    const float WeatherMix=Clearing ? ramp(0,Tail,Seconds) :
+        A.Rain==0 && B.Rain>0 ? ramp(Length-Blend-Lead,Length-Blend,Seconds) :
+        A.Rain>0 && B.Rain==0 ? 0.f : K;
+    const float Cloud=FMath::Lerp(From.Cloud,To.Cloud,WeatherMix);
+    const float Haze=FMath::Lerp(From.Haze,To.Haze,WeatherMix);
+    const float Deck=FMath::Lerp(From.Rain>0 ? 1.f:0.f,To.Rain>0 ? 1.f:0.f,WeatherMix);
     W.Clear=1.f-Cloud;
 
     // Integrate the smoothstep analytically. A gust adds to distance
@@ -121,13 +133,17 @@ FState sample(unsigned Seed,float Time,int Biome,float Night)
         W.Flash=ramp(-1.12f,0,T)*(1.f-ramp(0,1.8f,T));
         W.Thunder=ramp(.87f,1.09f,T)*(1.f-ramp(1.77f,3.33f,T));
     }
-    W.SunScale=1.f-Cloud*(.35f-.13f*W.Night)+.041f*W.Flash;
-    W.SkyScale=1.f-Cloud*(.14f-.09f*W.Night)+.026f*W.Flash;
+    const float Shade=Deck*(1.f-.73f*W.Night);
+    W.SunScale=1.f-Cloud*(.35f-.13f*W.Night)-.006f*Shade+.041f*W.Flash;
+    W.SkyScale=1.f-Cloud*(.14f-.09f*W.Night)-.016f*Shade+.026f*W.Flash;
     W.FogScale=1.f+.44f*Haze*(1.f-.51f*W.Night);
     const float Damp=(W.Biome==Regions::Desert ? 0.f : Cloud)*(.97f-.37f*W.Night);
     W.Tint=FLinearColor(1.f-.21f*Damp+.08f*W.Dust,
                         1.f-.092f*Damp-.16f*W.Dust,
                         1.f+.048f*Damp+.038f*W.Snow-.37f*W.Dust);
+    // Mute the blue above a wet street without crushing the night fill.
+    const float Weight=Shade*(.62f+.38f*W.Rain);
+    W.Tint*=FLinearColor(1.f-.18f*Weight,1.f-.24f*Weight,1.f-.29f*Weight);
     return W;
 }
 

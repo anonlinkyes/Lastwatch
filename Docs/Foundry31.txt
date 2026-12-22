@@ -1,0 +1,32 @@
+LASTWATCH   /   0.4.31   /   Mercy workshop   /   Windows x64
+
+1. Right-click the ZIP, choose Extract All, and select a short writable
+   folder. Keep all extracted files together.
+2. Open the extracted Windows folder. Double-click Lastwatch.exe beside
+   Engine and Lastwatch. Do not run it inside the ZIP.
+3. New Game > Town start (N, D) skips to the village. Use seed 1048.
+   New Game > Begin story (N, S) plays the solo opening and tutorial.
+   To play offline, open PowerShell in the folder containing this README
+   and run .\Windows\Lastwatch.exe -NoSteam
+
+Try I to inspect the starter rifle, right click to aim, left click to
+fire and R to reload. Use the mouse wheel or Q to switch weapons. Hold
+Left Shift to sprint. Space jumps. Left Control crouches. Escape opens
+the menu. Try the new hands and draw, the quieter HUD and the rain sky.
+Shop interiors and the wider town rebuild are still in development.
+
+Experimental Steam play
+Use this same version on all PCs. First start Steam with separate
+signed-in accounts that are friends with the host. Steam may show
+Spacewar, the shared development App ID 480. Close other game copies.
+Host chooses New Game > Host on Steam (N, H), then Copy join code (C)
+and privately sends the entire LW4 code. It contains a Steam ID.
+Guests copy the code and choose Join a Friend > Paste Code & Join (J, V).
+The host must stay in the session. Separate-PC joining is unverified.
+
+Requires Windows 10 or 11 x64, DirectX 12 hardware with a current driver,
+a keyboard and mouse. Allow 4 GB for the ZIP, extraction and local saves.
+This is an unsigned development build. Keep security settings enabled.
+Unreal Editor and Blender are unnecessary. If a Microsoft VC runtime is
+missing, the official redistributable is included in the extracted folder
+at Windows\Engine\Extras\Redist\en-us\vc_redist.x64.exe.

@@ -30,6 +30,8 @@ struct FRifleMotion
     FTransform Grip, Palm, Pack, Bolt, Loop, Sleeve, Digits;
     FTransform Knuckles=FTransform::Identity, Thumb=FTransform::Identity, Trigger=FTransform::Identity;
     float Fov = 88.f;
+    float InspectPhase=0.f, DrawPhase=1.f, CastPhase=0.f;
+    bool bPreviouslyArmed=false;
 
     // Rest-space contact centres, in cm. These also define the fold lines
     // between the three groups of leather on the loading hand.

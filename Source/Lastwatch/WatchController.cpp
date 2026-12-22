@@ -240,13 +240,34 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
                  Local.reloadSeconds(),Local.sprinting,Local.landing,Local.z,Local.vertical,View.Crouch);
     Body->Eye->SetRelativeLocation(FVector(0,0,165.f-57.f*View.Crouch)+Rifle.EyeShift);
     const float Swap=FMath::Max(Rifle.bStowing ? Watch::Match::ChangeSeconds*.5f : 0.f,Local.switching-FractionalTime);
-    const float SwapWeight=Swap>0 ?
-        1.f-FRifleMotion::Ease(0.f,1.f,FMath::Abs(2.f*Swap/Watch::Match::ChangeSeconds-1.f)) : 0.f;
+    const bool ArmedNow=Local.armed() && Local.hp>0 && !bWaitingForWorld;
+    if(!ArmedNow) Rifle.DrawPhase=1;
+    else if(!Rifle.bPreviouslyArmed) Rifle.DrawPhase=0;
+    else if(Swap>0)
+        Rifle.DrawPhase=Rifle.bStowing ? 1.f : FMath::Clamp(1.f-2.f*Swap/Watch::Match::ChangeSeconds,0.f,1.f);
+    else Rifle.DrawPhase=FMath::Min(1.f,Rifle.DrawPhase+DeltaTime/.47f);
+    if(Local.reload>0 || Local.cooldown>0 || bFiring || bSight) Rifle.DrawPhase=1;
+    Rifle.bPreviouslyArmed=ArmedNow;
+    const float SwapWeight=Rifle.bStowing ?
+        FRifleMotion::Ease(0.f,1.f,2.f-2.f*Swap/Watch::Match::ChangeSeconds) : 0.f;
     const float ArtWeight=FRifleMotion::Ease(0,.22f,Local.castLock)*(1.f-FRifleMotion::Ease(.5f,.63f,Local.castLock));
+    Rifle.CastPhase=ArtWeight;
+    Rifle.InspectPhase=0;
     RodLower=FMath::FInterpConstantTo(RodLower,Local.creel.active()?1.f:0.f,DeltaTime,4.9f);
     const float Dip=FMath::Max(SwapWeight+.48f*ArtWeight,FRifleMotion::Ease(0.f,1.f,RodLower));
     if(Dip>0)
         Rifle.Grip*=FRifleMotion::Around(FVector(21,16,-14),FRotator(-50*Dip,14*Dip,-12*Dip),FVector(0,8*Dip,-29*Dip));
+    if(Rifle.DrawPhase<1.f && !Rifle.bStowing)
+    {
+        // Lead the barrel out of the sling. The stock settles after the
+        // support hand seats, with a small damped check at the shoulder.
+        const float T=Rifle.DrawPhase;
+        const float Up=1.f-FRifleMotion::Ease(.015f,.76f,T);
+        const float Fold=1.f-FRifleMotion::Ease(.12f,.92f,T);
+        const float Catch=FRifleMotion::Ease(.54f,.765f,T)*(1.f-FRifleMotion::Ease(.765f,1.f,T));
+        Rifle.Grip*=FRifleMotion::Around(FVector(21,16,-14),FRotator(-46*Up+2.8f*Catch,
+            17*Fold-2*Catch,-29*Fold+2.3f*Catch),FVector(-8*Fold+1.4f*Catch,9*Up,-32*Up+1.6f*Catch));
+    }
     if(InspectWeapon!=INDEX_NONE)
     {
         if(!bLive || Local.weapon!=InspectWeapon || !bReady || !Local.armed() || Local.sprinting ||
@@ -262,6 +283,7 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
             else if(Earlier<.83f && InspectTime>=.83f) Scene->Touch(E::Turn);
             else if(Earlier<2.01f && InspectTime>=2.01f) Scene->Touch(E::Return);
             Rifle.Grip*=FRifleMotion::Inspect(InspectWeapon,InspectTime);
+            Rifle.InspectPhase=InspectTime/FRifleMotion::InspectDuration;
             if(InspectTime>=FRifleMotion::InspectDuration) InspectWeapon=INDEX_NONE;
         }
     }

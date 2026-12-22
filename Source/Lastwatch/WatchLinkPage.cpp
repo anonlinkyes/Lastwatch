@@ -26,7 +26,7 @@ namespace FerryLinkPage
     }
 
     const FLinearColor Ink(.006f,.012f,.013f,.992f),Pine(.014f,.034f,.035f),Edge(.06f,.113f,.11f);
-    const FLinearColor Brass(.72f,.363f,.108f),Gold(1.f,.668f,.233f),Ivory(.999f,.872f,.71f);
+    const FLinearColor Brass(.72f,.363f,.108f),LinkGold(1.f,.668f,.233f),Ivory(.999f,.872f,.71f);
     const FLinearColor Ice(.316f,.806f,.985f),Rose(1.f,.398f,.285f),Quiet(.57f,.708f,.664f);
 
     // A paper silhouette of the ferry keeper's coat from the opening. The
@@ -114,7 +114,7 @@ void AWatchHUD::DrawLink(AWatchController& PC,const UWatchParty& Party,const Wat
     Say(TEXT("BRACKEN FERRY    /    A page from Mira's ledger"),609,74,18,433,Quiet);
     const auto Close=FerryLinkPage::Region(100);
     Fill(Close.X,Close.Y,Close.A,Close.B,Hover==100 ? Edge : Pine);
-    Say(TEXT("Esc   Close"),1149,73,17,103,Hover==100 ? Gold : Ivory,true);
+    Say(TEXT("Esc   Close"),1149,73,17,103,Hover==100 ? LinkGold : Ivory,true);
 
     const FLinearColor Paper(.757f,.568f,.329f),Pencil(.105f,.052f,.021f),Faded(.49f,.31f,.155f);
     Fill(93,139,351,456,FLinearColor(.002f,.005f,.004f));
@@ -131,14 +131,14 @@ void AWatchHUD::DrawLink(AWatchController& PC,const UWatchParty& Party,const Wat
     Line(261,214,261,284,Pencil,3);
     for (float S : {-1.f,1.f}) Line(261,280,261+64*S,309,Pencil,3);
     Coat(*Canvas,OX+261,OY+343,Unit);
-    for (float Y : {350.f,369.f,400.f,419.f}) Diamond(OX+261,OY+Y,3.8f,Gold);
-    Arc(OX+224,OY+342,10,0,360,Gold,3);
-    Arc(OX+231,OY+355,10,0,360,Gold,3);
+    for (float Y : {350.f,369.f,400.f,419.f}) Diamond(OX+261,OY+Y,3.8f,LinkGold);
+    Arc(OX+224,OY+342,10,0,360,LinkGold,3);
+    Arc(OX+231,OY+355,10,0,360,LinkGold,3);
     Say(TEXT("Ran"),132,525,23,54,Pencil);
     Line(123,531,183,516,Pencil,2.5f);
     Say(TEXT("Drew them off."),213,525,23,197,Pencil);
     Say(TEXT("Mira takes out her pencil."),489,152,30,669,Ivory);
-    Say(TEXT("\"I wrote that he ran. That was all I knew.\""),489,191,22,685,Gold);
+    Say(TEXT("\"I wrote that he ran. That was all I knew.\""),489,191,22,685,LinkGold);
     Say(TEXT("Kit dragged a chain up the cut so the hunters would follow him."),489,228,19,690,Quiet);
     Say(TEXT("The children got away. He sent you the last brass link."),489,255,19,690,Quiet);
     for (int32 I=0;I<2;++I)
@@ -149,7 +149,7 @@ void AWatchHUD::DrawLink(AWatchController& PC,const UWatchParty& Party,const Wat
         Fill(Card.X,Y,Card.A,Card.B,Hover==I ? Edge : Pine);
         Fill(Card.X,Y,Hover==I ? 5.f : 2.f,Card.B,Hover==I ? Ivory : Hue);
         Rune(I ? 0 : 2,OX+540,OY+Y+68,28,Hue);
-        Say(I ? TEXT("2    Wear it on Mira's thread") : TEXT("1    Lend it to Ivo"),593,Y+29,25,574,Hover==I ? Gold : Ivory);
+        Say(I ? TEXT("2    Wear it on Mira's thread") : TEXT("1    Lend it to Ivo"),593,Y+29,25,574,Hover==I ? LinkGold : Ivory);
         Say(I ? TEXT("Cast a ward at night to restore up to 28 HP to each") :
                 TEXT("Hit an enemy with a spell at night. Foes within 5 m"),593,Y+63,19,575,Quiet);
         Say(I ? TEXT("wounded watcher inside, including yourself.") :
@@ -159,7 +159,7 @@ void AWatchHUD::DrawLink(AWatchController& PC,const UWatchParty& Party,const Wat
     const TCHAR* Effect=Keeper.link!=Watch::FerryLink::Heard ? TEXT("Mira has closed the ledger.") :
         Match.epilogue ? TEXT("The last night has passed. Choose who keeps the link as a memento.") :
         TEXT("Your choice lasts this watch. The link breaks after one use.");
-    Say(Effect,88,651,19,756,Gold);
+    Say(Effect,88,651,19,756,LinkGold);
     Say(Party.Keys.Short(EWatchKey::Slate)+TEXT("    Journal after closing"),909,651,18,286,Quiet,true);
     Say(TEXT("Esc   Decide later"),1065,651,18,138,Ivory);
 }

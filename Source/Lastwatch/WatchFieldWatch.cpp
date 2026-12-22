@@ -169,8 +169,7 @@ void AWatchHUD::DrawFieldWatch(AWatchController& PC,const UWatchParty& Party,con
     const bool Song=Shortfall>0 && JoSong::donor(Match,Slot,Shortfall)>=0;
     const auto Lamp=Day?Ochre:Water;
     const auto Life=P.hp>30 ? Water : Rust;
-    FString Task,Title,Hint,TownKeys;
-    bool bTownKeys=false;
+    FString Task,Title,Hint;
     FString Action=Keys.Format(Copy.prompt);
     FString Locale=FString::Printf(TEXT("%s    /    %s"),Places[Match.seed&3u],Air.Name);
 
@@ -295,12 +294,12 @@ void AWatchHUD::DrawFieldWatch(AWatchController& PC,const UWatchParty& Party,con
         if(Day && Match.epilogue)
             Hint=Key(K::Slate)+(P.slate.upgrades ? TEXT("   Field Slate") : TEXT("   Craft a slate at the beacon"))+
                 TEXT("       ")+Key(K::Guide)+TEXT("   Guide");
-        else if(Day)
-            Hint=Key(K::Ready)+(P.ready ? TEXT("   Withdraw vote") : TEXT("   Ready for night"))+
-                TEXT("       ")+Key(K::Bench)+TEXT("   Armory       ")+(Match.seed ? Key(K::Slate)+TEXT("   Slate       "):FString())+
-                Key(K::Arts)+TEXT("   Spellbook       ")+Key(K::Guide)+TEXT("   Guide");
-        bTownKeys=Day && Match.seed && !Match.epilogue;
-        if(bTownKeys) TownKeys=Hint;
+        else if(Day && P.rank>P.power+P.speed+1 && !P.ready)
+            Hint=Keys.Format(Copy.skill);
+        else if(Day && !Match.mustLight())
+            Hint=Key(K::Ready)+(P.ready ? TEXT("   Withdraw vote") :
+                Match.count()>1 ? TEXT("   Vote for dusk"):TEXT("   Start night"))+
+                TEXT("       ")+Key(K::Guide)+TEXT("   Field guide");
     }
 
     if (Match.wayline)
@@ -463,279 +462,220 @@ void AWatchHUD::DrawFieldWatch(AWatchController& PC,const UWatchParty& Party,con
     }
     const bool Minimal=Party.FieldDisplay()==1;
     const bool Compact=FieldAdvice::compact(Minimal,Focus,P.quest,Fishing,Match.recall);
-    if(!Focus && !Compact)
+    namespace Paint=Watch::Inkwork;
+    // One feathered wash per instrument. Open ends leave the horizon and
+    // glove silhouettes visible. All spacing is in the same safe-area units
+    // used by the reticle, including on ultrawide and high-DPI displays.
+    auto Shadow=[&](float BandY,float Width,float Height,bool Right)
     {
-        Ribbon(0,21,421,91,Wash);
-        // The brass stem that holds the orbits also marks elapsed night.
-        namespace Paint=Watch::Inkwork;
-        Paint::Sheet Dial(Unit,146);
-        const Paint::P Pivot(48,51);
-        Dial.halo(Pivot,28,Paint::alpha(Water,.14f));
-        Dial.ring(Pivot,21,-90,360,1.3,DarkGold);
-        const double Elapsed=Day || !Match.seed ? .50 : 1.-FMath::Clamp(Match.nightLeft/Match.duration(),0.f,1.f);
-        Dial.ring(Pivot,21,Day?-180:-90,360*Elapsed,1.7,Lamp);
-        for(int32 I=0;I<16;++I)
+        Paint::Sheet Shade(Unit,30);
+        const float Inner=Right ? W:0.f, Sign=Right ? -1.f:1.f;
+        const float Seam=Inner+Sign*Width*.72f;
+        const FLinearColor Deep(.003f,.009f,.011f,.84f);
+        const FLinearColor Soft(.006f,.014f,.017f,.74f);
+        const auto AirEdge=Paint::alpha(Soft,0.f);
+        Shade.wash(Inner,BandY,Seam-Inner,Height,Deep,Soft);
+        Shade.wash(Seam,BandY,Sign*Width*.28f,Height,Soft,AirEdge);
+        for(int32 Edge:{-1,1})
         {
-            const double Rad=UE_TWO_PI*I/16;
-            const Paint::P Axis(FMath::Cos(Rad),FMath::Sin(Rad));
-            Dial.line(Pivot+Axis*22.5,Pivot+Axis*(I%4 ? 24.2:26.5),1.2,I%4 ? DarkGold:Gilt);
+            const float At=Edge<0 ? BandY:BandY+Height;
+            const float To=At+Edge*11.f;
+            Shade.quad({Inner,At},{Seam,At},{Seam,To},{Inner,To},Deep,Soft,AirEdge,AirEdge);
+            Shade.quad({Seam,At},{Inner+Sign*Width,At},{Inner+Sign*Width,To},{Seam,To},
+                Soft,AirEdge,AirEdge,AirEdge);
         }
-        Dial.wash(25,80,371,1,DarkGold,Paint::alpha(Gilt,.09f));
-        Dial.spark({31,96},4,Lamp);
-        Dial.flush(Canvas);
-        RealmMark(48,51,12);
-        Caption(Title,84,41,24,310,WhiteInk);
-        Caption(Locale,85,65,16,310,Lamp);
-        Caption(Task,45,95,18,359,WhiteInk);
-        if(bGuide && Day && !Busy && Distance(ToX,ToY)>2.12f)
+        Shade.flush(Canvas);
+    };
+    const bool Brief=Compact || Focus || (Busy && !Journey && !Fishing && !Match.recall);
+    const bool NeedTask=!Brief || (!Busy && (P.quest || Match.epilogue || Match.mustLight() || P.ready || Match.recall));
+    if(NeedTask || !Day)
+    {
+        Shadow(22,NeedTask ? 443.f:304.f,NeedTask ? 55.f:33.f,false);
+        const float CrestY=NeedTask ? 48.f:39.f;
+        Paint::Sheet Crest(Unit,168);
+        const Paint::P Centre(48,CrestY);
+        Crest.halo(Centre,32,Paint::alpha(Lamp,.13f));
+        Crest.ring(Centre,23,-236,292,1.25,DarkGold);
+        const float Elapsed=Day || !Match.seed ? .5f :
+            1.f-FMath::Clamp(Match.nightLeft/Match.duration(),0.f,1.f);
+        Crest.ring(Centre,23,-236,292*Elapsed,1.8,Lamp);
+        Crest.spark({48,CrestY+22},3.1,Gilt);
+        if(NeedTask) Crest.wash(83,CrestY-1,277,1,Paint::alpha(Gilt,.72f),Paint::alpha(Gilt,0.f));
+        Crest.flush(Canvas);
+        RealmMark(48,CrestY,12);
+        if(Day && !Brief && !Fishing && !Journey && Title.Len()<21) Title+=TEXT("    ·    ")+Locale;
+        Caption(Title,83,NeedTask ? 34.f:CrestY,NeedTask ? 17.f:18.f,NeedTask ? 304.f:187.f,Lamp);
+        if(NeedTask) Caption(Task,83,61,19,321,WhiteInk);
+        if((Fishing || (!Day && Match.crop!=KitchenGarden::Empty)) && !Brief)
         {
-            const float DY=ToY-P.y, DX=ToX-P.x;
-            const float Heading=FMath::RadiansToDegrees(FMath::Atan2(DY,DX));
-            const float A=float(FRotator::NormalizeAxis(Heading-PC.GetControlRotation().Yaw));
-            const float Offset=FMath::Clamp(A,-71.f,71.f)*1.63f;
-            const float CX=Mid+Offset;
-            const float Alpha=FMath::Min(1.f,FMath::Abs(A)*.035f);
-            const float Sign=A>0 ? 1.f : -1.f;
-            Slip(Mid-151,25,302,38,FLinearColor(.002f,.01f,.015f,.77f),DarkGold);
-            for(int32 J=-9;J<=9;++J)
-            {
-                const float At=Mid+J*14.f;
-                Stroke(At,30,At,J%3?33:37,J%3 ? DarkGold:Gilt,1.25f);
-            }
-            Stroke(Mid-135,27,Mid+135,27,Gilt,1);
-            Diamond(CX,34,6,Ochre);
-            Caption(FString::Printf(TEXT("%d m"),FMath::RoundToInt(RouteDistance>0 ? RouteDistance : Distance(ToX,ToY))),CX,51,16,83,WhiteInk,true);
-            if(Alpha>.36f)
-                for(float Side:{-1.f,1.f}) Stroke(CX+7*Sign,34+Side*5,CX+13*Sign,34,Ochre,1.6f);
-        }
-        if(!Journey)
-        {
-            const float X=W-307;
-            const auto Guard=Match.core<=30 ? Rust : Ochre;
-            const bool bPenny=Match.pennies[0] || Match.pennies[1] || Match.pennies[2];
-            Ribbon(W-334,21,334,bPenny ? 99.f:90.f,Wash,true);
-            Caption(FString::Printf(TEXT("Beacon   %d%%"),FMath::CeilToInt(Match.core)),X,44,19,113,WhiteInk);
-            const FString Materials=Match.stores.iron ? FString::Printf(TEXT("%d wood  %d iron"),Match.wood,Match.stores.iron) :
-                FString::Printf(TEXT("%d timber"),Match.wood);
-            Caption(Materials,X+115,44,17,84,Ash);
-            if(Match.wayline) Caption(FString::Printf(TEXT("%d / 3 relays"),Wayline::lit(Match.relays)),X+204,44,16,87,Lamp);
-            else if(Match.seed) Caption(FString::Printf(TEXT("%d / 3 relics"),Match.recovered()),X+204,44,16,87,Lamp);
-            Meter(X,60,278,Match.core*.01f,Guard);
-            for(int32 I=0;I<3;++I)
-            {
-                const float SX=X+96*I;
-                const int32 Health=Match.gates[I];
-                const auto GateColor=Health>0 ? Water : Day ? Ash : Rust;
-                if(Match.wayline && I==Match.relayLane) Diamond(SX+6,83,3.6f,Ochre);
-                Caption(FString::Printf(TEXT("%c   %s"),TCHAR('A'+I),Health ? *FString::FromInt(Health) : TEXT("Open")),
-                    SX+41,83,16,80,GateColor,true);
-                const int32 Mark=Match.pennies[I], Family=Penny::school(Mark);
-                Meter(SX,Mark?93:98,86,Health/120.f,GateColor);
-                if(Family>=0)
-                {
-                    const bool Used=Penny::spent(Mark);
-                    const auto Tone=Used?Ash:Pigment[Family];
-                    Rune(Family,SX+8,106,6,Tone);
-                    Caption(Used ? FString(School[Family])+TEXT(" spent") : FString(School[Family]),
-                        SX+18,106,13,68,Tone);
-                }
-                if(Match.bait & (1<<I))
-                {
-                    // A tiny fish tag hangs from the far end of the gate gauge.
-                    const auto At=SX+78;
-                    Diamond(At,83,4.5f,Ochre);
-                    Stroke(At+2,83,At+7,86,Ochre,1.6f);
-                    Stroke(At+2,83,At+7,80,Ochre,1.6f);
-                }
-            }
-            const bool NearPip=Distance(4.3f,-3.f)<(P.talked ? 5.0f:2.85f);
-            const bool NeedLesson=Match.fox.owner==Slot && (Match.fox.points>0);
-            if(!Copy.companion.empty() && !Busy && Day && (NearPip || NeedLesson))
-            {
-                const bool Training=Day && !Copy.training.empty();
-                const float Place=W-194;
-                Ribbon(W-395,125,395,Training ? 52 : 25,FLinearColor(.004f,.013f,.016f,.86f),true);
-                Caption((Match.fox.owner>=0 ? Key(K::Bond)+TEXT("   ") : FString())+Keys.Format(Copy.companion),Place,138,17,343,Match.fox.bell ? Ochre : Water,true);
-                if(Training) Caption(Inscription(Copy.training.c_str()),Place,162,16,329,WhiteInk,true);
-            }
+            Shadow(84,355,21,false);
+            Caption(Locale,31,94,16,289,Ash);
         }
     }
-    else
+    if(bGuide && Day && !Busy && !Compact && Distance(ToX,ToY)>2.12f)
     {
-        if(!Journey)
+        // A single moving gilt point on a hand-ruled cord replaces the
+        // compass card. The arrow still shows a destination behind us.
+        const float Heading=FMath::RadiansToDegrees(FMath::Atan2(ToY-P.y,ToX-P.x));
+        const float A=float(FRotator::NormalizeAxis(Heading-PC.GetControlRotation().Yaw));
+        const float CX=Mid+FMath::Clamp(A,-71.f,71.f)*1.35f;
+        const float Side=A>0 ? 1.f:-1.f;
+        Paint::Sheet Cord(Unit,112);
+        const FLinearColor Soot(.002f,.008f,.008f,.91f);
+        Cord.wash(Mid-128,31,128,3,Paint::alpha(Soot,0),Soot);
+        Cord.wash(Mid,31,128,3,Soot,Paint::alpha(Soot,0));
+        Cord.wash(Mid-128,32,128,1,Paint::alpha(Gilt,0),Gilt);
+        Cord.wash(Mid,32,128,1,Gilt,Paint::alpha(Gilt,0));
+        Cord.line({Mid,26},{Mid,39},1.3,Gilt);
+        Cord.halo({CX,36},21,Soot);
+        Cord.spark({CX,32},7.3,Soot);
+        Cord.spark({CX,32},5.3,Ochre);
+        Cord.spark({CX,32},2.4,Soot);
+        if(FMath::Abs(A)>10)
         {
-            // A small instrument for players who want room to see the world.
-            // Retain the gates and dawn timer while aiming through a sight.
-            const bool Clock=!Day && Match.seed;
-            Ribbon(0,23,Clock ? 247.f : 177.f,35,Wash);
-            Caption(FString::Printf(TEXT("Beacon   %d%%"),FMath::CeilToInt(Match.core)),21,40,17,107,Match.core<30 ? Rust:WhiteInk);
-            for(int32 I=0;I<3;++I)
+            Cord.line({CX+9*Side,27},{CX+14*Side,32},2,Ochre);
+            Cord.line({CX+9*Side,37},{CX+14*Side,32},2,Ochre);
+        }
+        Cord.wash(CX-38,43,38,19,Paint::alpha(Soot,0),Soot);
+        Cord.wash(CX,43,38,19,Soot,Paint::alpha(Soot,0));
+        Cord.flush(Canvas);
+        const float Travel=RouteDistance>0 ? RouteDistance:Distance(ToX,ToY);
+        Caption(FString::Printf(TEXT("%d m"),FMath::RoundToInt(Travel)),CX,52,16,62,WhiteInk,true);
+    }
+    if(!Journey)
+    {
+        // Full gate state matters during a siege and when standing at the
+        // barricades. At all other times a healthy beacon stays quiet.
+        const bool AtFence=Day && !Brief && !Fishing && FMath::Abs(P.x-10.f)<3.f && FMath::Abs(P.y)<9.f;
+        const bool Gates=(!Day && !Brief) || AtFence;
+        if(!Day || AtFence || Match.core<100)
+        {
+            const float Span=Gates ? 293.f:171.f;
+            Shadow(22,Span,Gates ? 56.f:34.f,true);
+            const float Start=W-Span+49.f;
+            const auto Guard=Match.core<=30 ? Rust:Ochre;
+            Caption(FString::Printf(TEXT("Beacon   %d%%"),FMath::CeilToInt(Match.core)),Start,34,17,105,Guard);
+            if(Gates)
             {
-                const float At=128.f+11.f*I;
-                const int32 Strength=Match.gates[I];
-                Block(At,34,6,14,DarkGold);
-                Block(At,48-14.f*Strength/120.f,6,14.f*Strength/120.f,Water);
+                const FString Supplies=Match.stores.iron ?
+                    FString::Printf(TEXT("%d wood   %d iron"),Match.wood,Match.stores.iron) :
+                    FString::Printf(TEXT("%d timber"),Match.wood);
+                Caption(Supplies,W-128,34,16,106,Ash);
             }
-            if(Clock)
+            Meter(Start,47,Span-76,Match.core*.01f,Guard);
+            if(Gates) for(int32 I=0;I<3;++I)
             {
-                const int32 Left=FMath::CeilToInt(Match.nightLeft);
-                Caption(FString::Printf(TEXT("%02d:%02d"),Left/60,Left%60),173,40,19,56,Lamp);
+                const float SX=Start+75*I;
+                const int32 Health=Match.gates[I];
+                const auto Ink=Health>0 ? Water:Day ? Ash:Rust;
+                const int32 Mark=Match.pennies[I], Family=Penny::school(Mark);
+                const FString State=Health>0 ? FString::FromInt(Health):FString(TEXT("Open"));
+                Caption(FString::Printf(TEXT("%c  %s"),TCHAR('A'+I),*State),SX,65,15,48,Ink);
+                if(Family>=0) Rune(Family,SX+57,65,6,Penny::spent(Mark)?Ash:Pigment[Family]);
+                if(Match.bait & (1<<I)) Diamond(SX+67,65,3,Ochre);
+                if(Match.wayline && I==Match.relayLane) Block(SX,75,41,1,Ochre);
             }
-            if(Minimal && !Focus && Day && (P.quest || Match.epilogue || Match.mustLight() || P.ready))
-            {
-                Ribbon(0,62,410,33,Wash);
-                Caption(Task,21,78,17,363,WhiteInk);
-            }
+        }
+        const bool NearPip=Distance(4.3f,-3.f)<(P.talked ? 5.f:2.85f);
+        const bool NeedLesson=Match.fox.owner==Slot && Match.fox.points>0;
+        if(!Copy.companion.empty() && !Brief && Day && (NearPip || NeedLesson))
+        {
+            const bool Training=!Copy.training.empty();
+            Shadow(94,405,Training ? 49.f:24.f,true);
+            Caption((Match.fox.owner>=0 ? Key(K::Bond)+TEXT("   ") : FString())+Keys.Format(Copy.companion),
+                W-188,106,17,322,Match.fox.bell ? Ochre:Water,true);
+            if(Training) Caption(Inscription(Copy.training.c_str()),W-188,130,16,322,WhiteInk,true);
         }
     }
     if(P.down>0) return;
     if(Match.count()>1) DrawRoster(PC,Match,Slot,false);
 
-    const float X=65, Y=H-70;
-    const bool Learned=P.rank>P.speed+P.power+1;
-    if(Compact)
+    // The two overlapping skies on Mercy's bell form a pocket watch. The
+    // broad sweep measures health. The smaller one spends light on casts.
+    const float DialY=H-55;
+    const bool SpellLabel=Awake && !Brief;
+    Shadow(H-83,SpellLabel ? 268.f:Awake ? 155.f:106.f,56,false);
+    const auto DarkFace=FLinearColor(.008f,.019f,.020f,.96f);
+    Paint::Sheet Keeper(Unit,Awake ? 612:304);
+    auto Coin=[&](float CX,float Radius,float Fraction,FLinearColor Tone)
     {
-        const float Shift=H-46;
-        Ribbon(0,H-71,273,49,Wash);
-        Caption(FString::Printf(TEXT("%d HP"),FMath::CeilToInt(P.hp)),24,Shift-7,19,66,Life);
-        Meter(24,Shift+7,67,P.hp*.01f,Life);
-        Rune(Spell.element,112,Shift,10,Tint);
-        const bool Ready=(Song || P.magic.energy>=Spell.cost) && P.magic.cooldown<=0 && (!BloodCost || P.hp>BloodCost);
-        Caption(P.magic.cooldown>0 ?
-            FString::Printf(TEXT("%.1f s    /    %d"),P.magic.cooldown,P.magic.energy) :
-            FString::Printf(TEXT("%s    %d"),*Inscription(Spell.name),P.magic.energy),
-            131,Shift-7,17,120,Ready?WhiteInk:Rust);
-        Meter(131,Shift+7,120,P.magic.energy*.01f,Tint);
-        if(P.armed())
+        const Paint::P Axis(CX,DialY);
+        Keeper.ring(Axis,Radius*.5,0,360,Radius+1,DarkFace,36);
+        Keeper.ring(Axis,Radius+2,0,360,1.15,Gilt,42);
+        Keeper.ring(Axis,Radius-2,-222,264,2.8,DarkGold,36);
+        if(Fraction>0)
+            Keeper.ring(Axis,Radius-2,-222,264*FMath::Clamp(Fraction,0.f,1.f),2.8,Tone,36);
+        Keeper.spark({CX,DialY+Radius-4},2.3,Tone);
+    };
+    Coin(54,29,P.hp*.01f,Life);
+    if(Awake)
+    {
+        Coin(102,21,P.magic.energy*.01f,Tint);
+        if(SpellLabel) Keeper.wash(139,DialY+2,104,1,Gilt,Paint::alpha(Gilt,0));
+    }
+    Keeper.flush(Canvas);
+    Caption(FString::FromInt(FMath::CeilToInt(P.hp)),54,DialY-4,23,40,Life,true);
+    Caption(TEXT("HP"),54,DialY+11,12,23,WhiteInk,true);
+    if(Awake)
+    {
+        const bool Enough=(Song || Shortfall<=0) && (!BloodCost || P.hp>BloodCost);
+        Rune(Spell.element,102,DialY,10,Enough?Tint:Rust);
+        if(SpellLabel)
         {
-            const auto Load=P.round && !P.melee() && P.charges>0 ? P.round : P.magic.energy>=Gear.energy ? Gear.element : 0;
-            Ribbon(W-290,H-71,290,49,Wash,true);
-            const FString Name=P.reload>0 ? FString::Printf(TEXT("Reload     %.1f s"),P.reload) :
-                Answer::fitted(Match,Slot,P.weapon) ? TEXT("Ruth's Answer") : Inscription(Gear.name);
-            const FString Count=P.melee() ? FString::Printf(TEXT("%.0f  dmg"),Gear.damage) :
-                FString::Printf(TEXT("%02d / %02d"),P.ammo,P.capacity());
-            const int32 Family=P.round && !P.melee() ? P.round : Load;
-            const auto Shade=Pigment[Family];
-            if(Load) Rune(Load,W-255,Shift,9,Shade);
-            Caption(Name,W-237,Shift-7,17,122,WhiteInk);
-            Caption(Count,W-66,Shift-3,22,88,!P.melee() && !P.ammo ? Rust:Shade,true);
-            const float Progress=P.melee() ? 1.f-P.cooldown/P.shotDelay() :
-                P.reload>0 ? 1.f-P.reload/P.reloadSeconds() : float(P.ammo)/P.capacity();
-            Meter(W-237,Shift+8,211,Progress,Shade);
+            Caption(Key(K::Cast)+TEXT("   ")+Inscription(Spell.name),139,DialY-10,17,113,WhiteInk);
+            const FString Status=P.magic.ward>0 ? FString::Printf(TEXT("Ward  %.1f s"),P.magic.ward) :
+                P.magic.cooldown>0 ? FString::Printf(TEXT("%.1f s"),P.magic.cooldown) :
+                BloodCost ? FString::Printf(TEXT("Costs %d HP"),BloodCost) :
+                Song ? FString::Printf(TEXT("Song  +%d"),Shortfall) : FString::Printf(TEXT("%d light"),P.magic.energy);
+            Caption(Status,139,DialY+15,15,108,Enough ? Tint:Rust);
+            const int32 Primed=P.practice.ready;
+            if(Primed>=0 && Primed<Resonance::Schools)
+            {
+                Shadow(H-117,269,21,false);
+                Caption(TEXT("Next hit   /   ")+Inscription(SpellPractice::Ledger[Primed].name),
+                    31,H-106,16,206,Pigment[Primed]);
+            }
         }
     }
-    else
+    if(P.armed())
     {
-        Ribbon(0,H-124,322,103,Wash);
+        const bool Paid=!P.melee() && P.round && P.charges>0;
+        const int32 Element=Paid ? P.round : P.magic.energy>=Gear.energy ? Gear.element:0;
+        const auto Tone=Pigment[Element];
+        const bool Dry=!P.melee() && P.ammo<=0;
+        const float RightEdge=W-30.f, Start=RightEdge-187.f;
+        const bool Named=!Brief || Dry || P.reload>0;
+        Shadow(H-82,Named ? 262.f:139.f,54,true);
+        const FString Count=P.melee() ? FString::Printf(TEXT("%.0f"),Gear.damage) :
+            FString::Printf(TEXT("%02d"),P.ammo);
+        Caption(Count,RightEdge-55,DialY-5,32,46,Dry?Rust:WhiteInk,true);
+        Caption(P.melee() ? FString(TEXT("DMG")) : FString::Printf(TEXT("/ %02d"),P.capacity()),
+            RightEdge-17,DialY-3,16,34,Tone,true);
+        if(Named)
         {
-            namespace Paint=Watch::Inkwork;
-            Paint::Sheet Dial(Unit,146);
-            const Paint::P At(X,Y);
-            Dial.halo(At,46,Paint::alpha(Life,.17f));
-            Dial.ring(At,31,-235,290,1.2,Paint::alpha(Life,.32f),36);
-            Dial.ring(At,33,-235,290,1,Paint::alpha(DarkGold,.52f),36);
-            Dial.flush(Canvas);
+            const FString Name=P.reload>0 ? FString::Printf(TEXT("Reload   %.1f s"),P.reload) :
+                Dry ? Key(K::Reload)+TEXT("   Reload") :
+                Answer::fitted(Match,Slot,P.weapon) ? FString(TEXT("Ruth's Answer")):Inscription(Gear.name);
+            Caption(Name,Start,DialY-7,17,104,Dry?Rust:WhiteInk);
+            if(Paid) Caption(FString::Printf(TEXT("%s   %d left"),Loads[Element],P.charges),
+                Start,DialY+12,15,104,Tone);
+            else if(Element) Caption(School[Element],Start,DialY+12,15,104,Tone);
         }
-        Arc(X,Y,41,-246,312,Gilt,1.6f);
-        Arc(X,Y,37,-238,296,DarkGold,4);
-        Arc(X,Y,37,-238,P.hp*2.96f,Life,4);
-        for(int32 I=0;I<=10;++I)
-        {
-            const float Angle=(-238.f+I*29.6f)*UE_PI/180;
-            const float U=FMath::Cos(Angle),V=FMath::Sin(Angle);
-            Stroke(X+U*43,Y+V*43,X+U*(I%5?45.f:48.f),Y+V*(I%5?45.f:48.f),Gilt,1.5f);
-        }
-        Caption(FString::FromInt(FMath::CeilToInt(P.hp)),X,Y-4,24,51,WhiteInk,true);
-        Caption(TEXT("HP"),X,Y+16,13,25,Ash,true);
-        Diamond(X,Y+36,4,Learned ? Water:Gilt);
-        if(Awake)
-        {
-            Rune(Spell.element,133,Y-28,12,Tint);
-            Caption(Key(K::Cast)+TEXT("   ")+Inscription(Spell.name),155,Y-30,18,112,Tint);
-            // Three stitches on a keeper's cuff match the book's practice marks.
-            const int32 Marks=P.practice.marks[Spell.element];
-            for(int32 Stitch=0;Stitch<SpellPractice::Needed;++Stitch)
+        const float Progress=P.melee() ? 1.f-P.cooldown/P.shotDelay() :
+            P.reload>0 ? 1.f-P.reload/P.reloadSeconds() : float(P.ammo)/P.capacity();
+        const float Edge=Named && !Element ? Start:RightEdge-74.f;
+        Paint::Sheet Rail(Unit,76);
+        Rail.wash(Edge,DialY+13,RightEdge-Edge,3,DarkGold,DarkGold);
+        Rail.wash(Edge,DialY+13,(RightEdge-Edge)*FMath::Clamp(Progress,0.f,1.f),3,
+            Paint::alpha(Tone,.78f),Tone);
+        if(!P.melee() && P.reload<=0 && P.capacity()<=16 && Named && !Element)
+            for(int32 I=1;I<P.capacity();++I)
             {
-                const float X0=273+11.f*Stitch;
-                Diamond(X0,Y-29,4.7f,Stitch<Marks ? Tint : Gilt);
-                if(Stitch>=Marks) Diamond(X0,Y-29,3.0f,Wash);
+                const float Cut=Edge+(RightEdge-Edge)*I/P.capacity();
+                Rail.line({Cut,DialY+12},{Cut-1.5,DialY+17},1.65,DarkFace);
             }
-            Meter(122,Y-8,174,P.magic.energy*.01f,Tint);
-            const auto Status=P.magic.ward>0 ?
-                FString::Printf(TEXT("Ward   %.1f s"),P.magic.ward) : P.magic.cooldown>0 ?
-                FString::Printf(TEXT("Recovering   %.1f s"),P.magic.cooldown) :
-                Song ? FString::Printf(TEXT("%s   %d light   /   Song +%d"),School[Spell.element],P.magic.energy,Shortfall) :
-                FString::Printf(TEXT("%s  %s    %d light    -%d"),*Key(K::NextSpell),School[Spell.element],P.magic.energy,Spell.cost);
-            Caption(Status,122,Y+11,16,179,(Shortfall>0 && !Song) || (BloodCost && P.hp<=BloodCost) ? Rust : Song ? Water : WhiteInk);
-            const int32 Primed=P.practice.ready;
-            if(Primed>=0 && Primed<Resonance::Schools && !Focus)
-            {
-                const float Line=H-(BloodCost ? 168.f : 139.f);
-                Ribbon(0,Line-13,306,27,Wash);
-                Rune(Primed,42,Line,9,Pigment[Primed]);
-                Caption(TEXT("Next hit    /    ")+Inscription(SpellPractice::Ledger[Primed].name),
-                    63,Line,17,221,Pigment[Primed]);
-            }
-            if(BloodCost && !Focus)
-            {
-                Ribbon(0,H-152,235,27,Wash);
-                Caption(FString::Printf(TEXT("Casting costs %d health"),BloodCost),30,H-139,16,185,Pigment[4]);
-            }
-        }
-        else
-        {
-            Caption(TEXT("B R A C K E N"),122,Y-24,16,167,Gilt);
-            Caption(TEXT("Ferry survivor"),122,Y+1,19,174,WhiteInk);
-        }
-        Caption(Keys.Format(Copy.skill),122,Y+33,15,181,Learned?Ochre:Ash);
-
-        if(P.armed())
-        {
-            const float L=W-305;
-            Ribbon(W-332,H-124,332,103,Wash,true);
-            const bool Paid=!P.melee() && P.round && P.charges>0;
-            const bool Coil=Answer::fitted(Match,Slot,P.weapon);
-            const int32 Element=Paid ? P.round : P.magic.energy>=Gear.energy ? Gear.element:0;
-            const auto C=Pigment[Element];
-            Caption(Coil ? TEXT("Ruth's Answer") : Inscription(Gear.name),L,H-103,20,173,Coil?Ochre:WhiteInk);
-            const FString Amount=P.melee() ? FString::Printf(TEXT("%.0f DMG"),Gear.damage) :
-                FString::Printf(TEXT("%02d   /   %02d"),P.ammo,P.capacity());
-            Caption(Amount,W-79,H-103,23,104,!P.melee() && !P.ammo ? Rust : C,true);
-            if(P.melee()) Meter(L,H-85,273,1.f-P.cooldown/P.shotDelay(),C);
-            else if(P.reload>0) Meter(L,H-85,273,1.f-P.reload/P.reloadSeconds(),C);
-            else
-            {
-                const float Gap=273.f/P.capacity();
-                for(int32 I=0;I<P.capacity();++I)
-                    Block(L+I*Gap,H-85,Gap-2,5,I<P.ammo ? C : DarkGold);
-            }
-            if(P.reload>0)
-                Caption(FString::Printf(TEXT("Reloading     %.1f s"),P.reload),L,H-63,16,235,C);
-            else if(P.melee())
-                Caption(FString::Printf(TEXT("%.1f m    /    up to %d %s    /    %s"),Gear.range,Gear.targets,
-                    Gear.targets==1 ? TEXT("target") : TEXT("targets"),Element ? School[Element] : TEXT("Steel")),
-                    L,H-63,16,277,C);
-            else if(!Focus)
-            {
-                for(int32 I=0;I<4;++I)
-                {
-                    const auto Label=Key(K(int(K::Normal)+I))+TEXT("  ")+(I==0 && Gear.element ? TEXT("Base"):Loads[I]);
-                    Caption(Label,L+I*50,H-63,15,47,P.round==I?Pigment[I]:Ash);
-                }
-                Caption(FString::Printf(TEXT("%d %s"),P.charges,P.charges==1 ? TEXT("charge") : TEXT("charges")),
-                    W-105,H-63,15,78,Water);
-            }
-            else Caption(Element ? School[Element] : Loads[0],L,H-63,15,116,C);
-            const bool HasCost=Paid || Gear.element;
-            Caption(Key(K::Swap)+TEXT("   ")+Inscription(Arsenal::get(P.other).name),L,H-39,16,HasCost?145:233,P.switching>0?Ochre:Ash);
-            if(HasCost)
-            {
-                const FString Cost=Paid ? FString::Printf(TEXT("%s   1 charge"),Loads[Element]) :
-                    Element ? FString::Printf(TEXT("%s   %d light"),Loads[Element],Gear.energy) :
-                    P.melee() ? TEXT("Plain steel") : TEXT("Plain FMJ");
-                Caption(Cost,W-149,H-39,15,118,Element?C:Ash);
-            }
-        }
+        Rail.spark({RightEdge+6,DialY+14.5},2.4,Gilt);
+        Rail.flush(Canvas);
     }
 
     if(const int32 Lane=Match.pennyGate(Slot); Lane>=0 && !Journey && !Busy)
@@ -748,40 +688,36 @@ void AWatchHUD::DrawFieldWatch(AWatchController& PC,const UWatchParty& Party,con
         else if(FieldAdvice::canTeachPenny(P))
             Hint=Key(K::Arts)+TEXT("   Spellbook    /    Hang a trained school's penny for 2 charges");
     }
-    if(Day && !Hint.IsEmpty() && !Focus && !Compact)
-    {
-        Slip(Mid-278,H-55,556,34,FLinearColor(.006f,.015f,.019f,.92f),DarkGold);
-        if(bTownKeys && Hint==TownKeys)
-        {
-            // Keep each keycap the same width even after rebinding. The
-            // words can never cover the next control or touch the gun.
-            const K Buttons[]={K::Ready,K::Bench,K::Slate,K::Arts,K::Guide};
-            const TCHAR* Labels[]={P.ready ? TEXT("Unready") : TEXT("Ready up"),TEXT("Armory"),TEXT("Slate"),TEXT("Spellbook"),TEXT("Guide")};
-            constexpr float Starts[]={-257,-151,-46,47,171,262};
-            for(int32 I=0;I<5;++I)
-            {
-                const float A=Mid+Starts[I];
-                const float Len=Starts[I+1]-Starts[I];
-                const bool First=I==0;
-                Block(A,H-49,27,22,First ? Ochre : FLinearColor(.041f,.082f,.087f));
-                Block(A,H-28,27,1,First ? Gilt : DarkGold);
-                Caption(Key(Buttons[I]),A+13.5f,H-38,16,24,First ? Wash : Water,true);
-                Caption(Labels[I],A+34,H-38,16,Len-42,First ? Ochre:WhiteInk);
-            }
-        }
-        else Caption(Hint,Mid,H-38,16,519,WhiteInk,true);
-    }
     if(Day && Match.seed && !P.slate.upgrades &&
         FieldSlate::atBeacon(P.x,P.y) && !Copy.prompt.empty() && Copy.prompt.front()=='M')
-        Action=Key(K::Slate)+(P.charges<2 ? TEXT("   Journal    /    Free to read") :
-            TEXT("   Optional Slate    /    2 charges per part"));
-    if(!CoatHit && !Action.IsEmpty() && !Busy)
+        Action=Key(K::Slate)+(P.charges<2 ? TEXT("   Read journal") : TEXT("   Craft slate   /   2 charges"));
+
+    // Just one line at the foot of the page. Interaction takes precedence
+    // over general help. Never place a permanent row of menus over the arms.
+    const bool Interact=!CoatHit && !Action.IsEmpty() && !Busy;
+    const bool Teach=Day && !Hint.IsEmpty() && !Compact && !Focus &&
+        (!Busy || Journey || Match.recall) && Copy.notice.empty();
+    if(Interact || Teach)
     {
-        const float Base=Day && !Compact ? H-86:H-55;
-        Slip(Mid-226,Base-22,452,44,Wash,Gilt);
-        Diamond(Mid-211,Base,5,Gilt);
-        Diamond(Mid+211,Base,5,Gilt);
-        Caption(Action,Mid,Base,19,399,Ochre,true,true);
+        const FString& Prompt=Interact ? Action:Hint;
+        const float Base=H-46;
+        const float Half=FMath::Clamp(34.f+Prompt.Len()*4.7f,113.f,288.f);
+        const bool Wrap=Prompt.Len()>54;
+        const float HalfHeight=Wrap ? 24.f:17.f;
+        const FLinearColor Veil(.004f,.012f,.014f,.88f);
+        const auto Tip=Interact ? Ochre:Gilt;
+        Paint::Sheet Note(Unit,36);
+        Note.wash(Mid-Half,Base-HalfHeight,2*Half,2*HalfHeight,Veil,Veil);
+        for(int32 Side:{-1,1})
+        {
+            const float Edge=Mid+Half*Side;
+            Note.wash(Edge,Base-HalfHeight,Side*32,HalfHeight*2,Veil,Paint::alpha(Veil,0.f));
+            Note.wash(Edge,Base-HalfHeight,-Side*Half*.72,1,Tip,Paint::alpha(Tip,0.f));
+            Note.wash(Edge,Base+HalfHeight-1,-Side*Half*.64,1,DarkGold,Paint::alpha(DarkGold,0.f));
+            Note.spark({Edge-Side*8,Base},Interact ? 3.6:2.1,Tip);
+        }
+        Note.flush(Canvas);
+        Caption(Prompt,Mid,Base,Interact ? 19.f:16.f,2*Half-39,Interact ? WhiteInk:Ash,true,Wrap);
     }
     // The daytime welcome belongs at the beacon. A late join during
     // combat can put a keeper behind cover away from the starting line.
