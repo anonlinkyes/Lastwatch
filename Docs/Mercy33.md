@@ -46,14 +46,39 @@ For the two-visit kitchen quest, run the same executable with the display flags 
 Use `-GallerySet=Treads -TreadRate=60`. Repeat with 30 and 120. These are simulation samples per second, independent of GPU frame rate. Add `-TreadStop` for a stop mid-route, or `-TreadInjury` for three sprint-to-limp transitions. Keep the nine output sets in separate folders. For example, with Python 3 or Blender's bundled Python interpreter, run the following on the corresponding folders.
 
 ```powershell
+python -m unittest Tests.TestAuditTreads
 python Tools/AuditTreads.py Saved/Checks/Steady60 --rate 60
 python Tools/AuditTreads.py Saved/Checks/Stop30 --rate 30
 python Tools/AuditTreads.py Saved/Checks/Injury120 --rate 120 --injury
 ```
 
-The study scripts a path on level ground and samples the final animated feet. The CSV includes both sole positions and the audio director's calls. The WAV is the isolated game mix of those calls at 48 kHz stereo. Only the study keeps the director active with sound disabled. The audit infers a landing from a lift over 2.5 mm followed by floor contact. It checks side, frame, ground clearance, location, slide and drag. It checks for a rise in the samples within 4 ms of the expected arrival after acoustic travel time. A still creature should be silent. Device latency, competing sounds and network corrections are separate concerns.
+The study scripts a path on level ground and samples the final animated feet. The CSV includes both sole positions and the audio director's calls. The WAV is the isolated game mix of those calls at 48 kHz stereo. Only the study keeps the director active with sound disabled. The audit infers a landing from a lift over 2.5 mm followed by the first sample at or below the floor. A positive height, even 0.0004 cm during a slow stop, is still airborne. The regression tests check an on-time, early, late and silent cue. It checks side, frame, ground clearance, location, slide and drag. It checks for a rise in the samples within 4 ms of the expected arrival after acoustic travel time. A still creature should be silent. Device latency, competing sounds and network corrections are separate concerns.
 
 For timings, run `.\Tools\MeasureMorning.ps1 -PackageRoot Builds\Mercy33\Windows -Height 2160 -Scenes 4 -Warmup 3 -Seconds 10` separately from screenshots. Compare runs on the same hardware, resolution and graphics settings. The standard suite includes a seed 1049 snow control alongside the 1048 scenes.
+
+### Mercy validation
+
+We tested Mercy `c8e3bb2` against Foundry `d2a2b46`. The follow-up commit covers the offline audit, its tests and these notes.
+
+- **Player view** — The normal approach from the left at the kitchen now clears Jo’s face. The raised bowl and its four marks stay in view when looking up. All six approaches and the controller-driven two-visit quest passed. The clue camera deliberately changed angle.
+- **Shops** — Twenty-six dry routes and seven rain repeats reached the correct desks and returned outside. All 31 counter interactions passed. Compare the letter at the post office, the handprint at the tailor and the high-water chart behind the surveyor’s telescope. These are separate from the portrait cameras.
+- **Hands** — The measured slip of the hand relative to the Icehouse carrier during the exchange fell from 56.63 mm to 0.015 mm in the 241-pose Blender study. The glove still masks the cylinder briefly. Between poses, the contact pads pressed about 0.16 mm into the core envelope.
+- **Sound** — On the level 60 Hz route, the old study found 5 of 149 cues on the measured landing foot and frame. The new study found 167 of 167. Across nine sets at 30, 60 and 120 Hz, all 897 landings in 117 trials had the correct foot, frame and audio rise. The latest measured onset was 2.60 ms after expected acoustic arrival. These counts include the first second, which the internal game tally skips.
+
+#### Native 4K comparison
+
+**Foundry 0.4.32 → Mercy 0.4.33**, Windows Development, UE 5.9, RTX 5090, D3D12. Each build ran four times at native 3840 × 2160 with dynamic resolution, VSync, frame cap, Steam and sound disabled. Each scene warmed for 3 s and ran for 10 s. Run order was 32/33, 33/32, 33/32, 32/33. Town, storm and opening use seed 1048. Snow uses 1049. Storm simulates 24 attackers and three additional players.
+
+| Scene | Median FPS | p95 frame ms | p99 frame ms | Peak VRAM MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Mercy town | 220.0 → 221.3 | 6.02 → 5.98 | 6.88 → 7.01 | 2713 → 2724 |
+| Boreal squall | 258.5 → 260.1 | 5.23 → 5.19 | 6.30 → 6.13 | 2713 → 2788 |
+| Storm defence | 202.9 → 198.5 | 6.46 → 6.53 | 7.33 → 7.48 | 2720 → 2796 |
+| Bracken fire | 226.3 → 223.6 | 5.88 → 5.92 | 6.89 → 6.88 | 2745 → 2824 |
+
+FPS and p95 are medians of the four run summaries. The p99 uses all frame times for each scene and build. VRAM is the largest Windows dedicated-memory sample for the game process. Across 35,462 Foundry and 35,334 Mercy frames, neither build exceeded 16.67 ms. The slowest frames were 13.03 and 12.75 ms respectively.
+
+Town FPS changed by less than 1%. The storm median fell 2.1%, with slower results in three pairs and a faster result in the fourth. Peak memory rose 79 MiB across the suite. These short offscreen runs exclude cold-start compilation, audio-device latency and live multiplayer.
 
 ## Rebuild the changed art
 

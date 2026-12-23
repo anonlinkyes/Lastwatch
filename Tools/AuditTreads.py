@@ -29,6 +29,8 @@ def audit(directory, trial, hz, injury):
 
     # Measure the first floor sample after a 2.5 mm lift. Do not use the
     # solver's contact flags to determine whether a landing took place.
+    # Heights are exported to 0.0001 cm. Even +0.0004 cm can be the last
+    # airborne sample as a foot slows to a stop at 120 Hz.
     airborne = [False, False]
     contacts, events = set(), set()
     slide = gap = offset = worst = below = 0.
@@ -46,11 +48,11 @@ def audit(directory, trial, hz, injury):
             below = max(below, -z)
             if z > .25:
                 airborne[side] = True
-            if z <= .001:
+            if z <= 0.0:
                 if airborne[side]:
                     contacts.add((frame, side))
                     airborne[side] = False
-                if i and rows[i-1][name+"Height"] <= .001:
+                if i and rows[i-1][name+"Height"] <= 0.0:
                     slide = max(slide, math.hypot(*(row[name+k]-rows[i-1][name+k] for k in "XY")))
         if not row["step"]:
             continue
