@@ -121,7 +121,9 @@ struct FRifleMotion
         }
     };
 
-    FActionPhase LoadPhase, ToolPhase;
+    static constexpr float ArrivalSeconds=.47f, PrayerSeconds=.63f;
+    FActionPhase LoadPhase, ToolPhase, ChangeClock, CastClock;
+    float DrawSpan=ArrivalSeconds;
     bool bReplicated=false, bStowing=false, bRenderPace=false;
     float SwingDelay=0, SwingLeft=0, Swing=0, PickBlend=0;
     int32 HitSerial=INDEX_NONE;
@@ -146,6 +148,45 @@ struct FRifleMotion
         }
         const float Strength=Impact==1 ? 1.f : .575f;
         return Strength*(1.f-Ease(.024f,.074f,ContactDelay))*Ease(ContactDelay,ContactDelay+.026f,Past);
+    }
+
+    // A change is one timer with the exchange at its middle. The outgoing
+    // weapon waits at its lowest until the match hands over the new one,
+    // which always rises from there. Call after Update. Sets DrawPhase and
+    // returns how far the outgoing weapon is lowered.
+    float Exchange(float Dt,float Clock,float Left,float Duration,bool bArmed,bool bBusy)
+    {
+        Dt=Watch::GunCycle::frameStep(Dt);
+        const auto Side=[this](float Phase) { return bStowing ? FMath::Min(Phase,.5f) : FMath::Max(Phase,.5f); };
+        ChangeClock.Shown=Side(ChangeClock.Shown);
+        const float Phase=Side(ChangeClock.Sample(Dt,Clock,0,0,Left,Duration,bReplicated));
+        ChangeClock.Shown=Phase;
+        if (!bArmed) DrawPhase=1;
+        else if (!bPreviouslyArmed)
+        {
+            DrawPhase=0;
+            DrawSpan=ArrivalSeconds;
+        }
+        else if (Left>0)
+        {
+            DrawPhase=bStowing ? 1.f : 2.f*Phase-1.f;
+            DrawSpan=.5f*Duration;
+        }
+        else DrawPhase=FMath::Min(1.f,DrawPhase+Dt/DrawSpan);
+        // An action settles an arrival at once. During a change the match
+        // refuses it, so a held trigger must not raise the weapon early.
+        if (bBusy && Left<=0) DrawPhase=1;
+        bPreviouslyArmed=bArmed;
+        return Left>0 && bStowing ? Ease(0.f,.5f,Phase) : 0.f;
+    }
+
+    // Lower the weapon hand for a prayer, on the same clock as the reload.
+    float Prayer(float Dt,float Clock,int32 Casts,float Left)
+    {
+        const float Phase=CastClock.Sample(Watch::GunCycle::frameStep(Dt),Clock,0,Casts,Left,PrayerSeconds,bReplicated);
+        const float Shown=Left>0 ? PrayerSeconds*(1.f-Phase) : 0.f;
+        CastPhase=Ease(0.f,.22f,Shown)*(1.f-Ease(.5f,PrayerSeconds,Shown));
+        return CastPhase;
     }
 
     float JumpSpeed(float Clock,float Height,float Vertical)

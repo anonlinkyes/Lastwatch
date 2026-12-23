@@ -1,6 +1,8 @@
 #include "CoreMinimal.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "../../LocalView.h"
+#include "../../RifleMotion.h"
+#include "../../WatchPacket.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchViewCadenceTest,"Lastwatch.Gameplay.View.Cadence",
@@ -80,6 +82,240 @@ bool FWatchUnevenViewTest::RunTest(const FString&)
     }
     TestTrue(TEXT("Carry over all fractional time across short and long frames"),bHost);
     TestTrue(TEXT("Bound local peer motion during packet gaps"),bGuest);
+    return true;
+}
+
+// One keeper's hands, read the way the controller reads them. The host adds
+// its fractional tick. A guest only gets what survives the real packet, sent
+// every second or third tick, sometimes late and sometimes not at all.
+struct FWatchHandsView
+{
+    struct FLink { const TCHAR* Name; int32 Period; float Late; int32 Lose; };
+    struct FMail { double Due; std::vector<unsigned char> Bytes; };
+
+    FLink Link;
+    Watch::Match Host, Peer;
+    Watch::Player Seen;
+    FRifleMotion Rig;
+    std::vector<FMail> Mail;
+    double Time=0;
+    float Debt=0, Lower=0, Was[5]={};
+    int32 Tick=0, Sent=0, Stage=0, Wait=20, Count=0, FireTick=0, HoldTick=0, Blows=0;
+    int32 Moving=0, Held=0, Backward=0, Swaps=0, Exposed=0, Early=0, Handoffs=0;
+    bool bReady=false, bTrigger=false, bWasStowing=false;
+    bool bDecoded=true, bPace=true, bFinish=true, bHandoff=true, bBlow=true, bAmmo=true, bRefused=true;
+
+    explicit FWatchHandsView(const FLink& Setup) : Link(Setup)
+    {
+        Host.join(0);
+        auto& Foe=Host.enemies[0];
+        Foe.alive=true;
+        Foe.kind=2;
+        Foe.hp=2000;
+        Foe.x=Host.players[0].x+1.3f;
+        Foe.y=Host.players[0].y;
+    }
+
+    // Four blows, seven changes in a row, a reload interrupted by a change
+    // and then finished, a prayer, and a trigger held into a change.
+    void Act()
+    {
+        auto& P=Host.players[0];
+        const bool bIdle=P.cooldown<=0 && P.windup<=0 && P.switching<=0 && P.castLock<=0 && P.reload<=0;
+        if(P.switching>0) bRefused &= !Host.fire(0,0,0);
+        if(Wait>0) { --Wait; return; }
+        switch(Stage)
+        {
+        case 0: Stage+=Host.swap(0); break;
+        case 1:
+            if(bIdle && Host.fire(0,0,0)) { FireTick=Tick; Stage+=++Count==4; }
+            break;
+        case 2: if(bIdle && Host.swap(0)) { Count=0; ++Stage; } break;
+        case 3: if(P.switching<=0 && Host.swap(0)) Stage+=++Count==7; break;
+        case 4: if(bIdle && Host.swap(0)) { Count=0; ++Stage; } break;
+        case 5: if(bIdle && Host.fire(0,0,0)) Stage+=++Count==3; break;
+        case 6: if(bIdle) { Host.reload(0); Wait=44; ++Stage; } break;
+        case 7: bAmmo &= P.reload>0 && Host.swap(0); Wait=30; ++Stage; break;
+        case 8: if(bIdle && Host.swap(0)) ++Stage; break;
+        case 9: if(bIdle) { bAmmo &= P.ammo==P.capacity()-3; Host.reload(0); ++Stage; } break;
+        case 10:
+            if(bIdle) { bAmmo &= P.ammo==P.capacity() && Host.cast(0,0,0); Wait=60; ++Stage; }
+            break;
+        case 11: if(bIdle && Host.swap(0)) { HoldTick=Tick; ++Stage; } break;
+        case 12: bTrigger=Tick-HoldTick<14; Stage+=Tick-HoldTick>40; break;
+        default: break;
+        }
+    }
+
+    void Advance(float Dt)
+    {
+        Time+=Dt;
+        for(Debt+=Dt;Debt>=Watch::View::Step;Debt-=Watch::View::Step)
+        {
+            Act();
+            const auto& P=Host.players[0];
+            const int32 Weapon=P.weapon, Ammo=P.ammo;
+            const float Load=P.reload, Health=Host.enemies[0].hp;
+            Host.tick(Watch::View::Step);
+            ++Tick;
+            if(P.melee() && Host.enemies[0].hp<Health)
+            {
+                ++Blows;
+                bBlow &= P.impact==2 && Tick-FireTick==FMath::CeilToInt(Watch::Match::BladeContact/Watch::View::Step);
+            }
+            if(P.weapon==Weapon && P.ammo>Ammo) bAmmo &= Load>0 && P.reload<=0;
+            if(!Link.Period || Tick%Link.Period) continue;
+            if(Link.Lose && ++Sent%Link.Lose==0) continue;
+            const double Due=Time+Link.Late*((Tick*5)%7)/6.;
+            Mail.push_back({Mail.empty() ? Due : FMath::Max(Due,Mail.back().Due),Watch::encode(Host)});
+        }
+        for(;!Mail.empty() && Mail.front().Due<=Time;Mail.erase(Mail.begin()))
+            bDecoded &= Watch::decode(Mail.front().Bytes.data(),int(Mail.front().Bytes.size()),Peer);
+        const auto& World=Link.Period ? Peer : Host;
+        if(!World.players[0].active) return;
+        Present(World,Dt,Link.Period ? 0.f : Debt);
+    }
+
+    void Present(const Watch::Match& World,float Dt,float Ahead)
+    {
+        using Watch::View::Remaining;
+        const auto& Local=World.players[0];
+        Rig.Weapon=Local.weapon;
+        Rig.bReplicated=Link.Period>0;
+        Rig.bStowing=Local.switching>Watch::Match::ChangeSeconds*.5f && Local.hp>0;
+        Rig.SwingDelay=Local.melee() ? Local.shotDelay() : 0.f;
+        Rig.SwingLeft=Remaining(Local.cooldown,Ahead);
+        Rig.Update(Dt,World.clock,FVector::ZeroVector,FRotator::ZeroRotator,false,Local.shots,
+                   Remaining(Local.reload,Ahead),Local.reloadSeconds());
+        Lower=Rig.Exchange(Dt,World.clock,Remaining(Local.switching,Ahead),Watch::Match::ChangeSeconds,
+                           true,Local.reload>0 || Local.cooldown>0 || bTrigger);
+        Rig.Prayer(Dt,World.clock,Local.casts,Remaining(Local.castLock,Ahead));
+
+        const float Now[]={Rig.Swing,Lower,Rig.DrawPhase,Rig.CastPhase,Rig.Reload};
+        const bool bStow=Rig.bStowing, bRaise=Local.switching>0 && !bStow;
+        if(bReady && Local.weapon==Seen.weapon && Local.shots==Seen.shots && Local.casts==Seen.casts &&
+            bStow==bWasStowing && Local.switching<=Seen.switching && Local.reload<=Seen.reload)
+        {
+            const bool bLive[]={Local.melee() && Local.cooldown>0,bStow,bRaise,Local.castLock>0,Local.reload>0};
+            for(int32 I=0;I<5;++I)
+            {
+                if(!bLive[I]) continue;
+                // A prayer lowers the hand, waits, then brings it back.
+                const float Travel=(Now[I]-Was[I])*(I==3 && Local.castLock<.36f ? -1.f : 1.f);
+                Backward+=Travel<-.0001f;
+                if(FMath::Min(Now[I],Was[I])<.03f || FMath::Max(Now[I],Was[I])>.96f) continue;
+                ++Moving;
+                Held+=FMath::Abs(Travel)<.00001f;
+                if(I==0)
+                {
+                    const float Pace=Travel*Rig.SwingDelay/Dt;
+                    bPace &= Link.Period ? Pace>.4f && Pace<1.6f : FMath::Abs(Pace-1.f)<.02f;
+                }
+            }
+        }
+        if(bReady && Local.weapon!=Seen.weapon)
+        {
+            ++Swaps;
+            Exposed+=Was[1]<.88f;
+        }
+        if(bReady && bStow && Seen.reload>0 && Local.weapon==Seen.weapon)
+        {
+            ++Handoffs;
+            bHandoff &= Rig.Reload>.2f && Rig.Reload==Was[4];
+        }
+        Early+=bRaise && Rig.DrawPhase>=1.f;
+        bFinish &= (Rig.Swing==0 || Local.cooldown>0) && (Rig.CastPhase==0 || Local.castLock>0) &&
+            (Rig.Reload==0 || Local.reload>0 || bStow) && Rig.Swing<1.f && Rig.Reload<1.f;
+        for(int32 I=0;I<5;++I) Was[I]=Now[I];
+        Seen=Local;
+        bWasStowing=bStow;
+        bReady=true;
+    }
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchHandlingViewTest,"Lastwatch.Gameplay.View.Handling",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FWatchHandlingViewTest::RunTest(const FString&)
+{
+    constexpr float Times[]={.005f,.013f,.004f,.012f,.007f,.012f,.008f,.021f,.002f};
+    const FWatchHandsView::FLink Links[]={{TEXT("Host"),0,0.f,0},{TEXT("30 Hz guest"),2,0.f,0},
+        {TEXT("20 Hz guest"),3,0.f,0},{TEXT("30 Hz guest, uneven arrival"),2,.012f,0},
+        {TEXT("30 Hz guest, lost packets"),2,.012f,9},{TEXT("20 Hz guest, lost packets"),3,.012f,9}};
+    for(const auto& Link : Links)
+    for(const int32 Rate : {60,144,240,0})
+    {
+        FWatchHandsView View(Link);
+        for(int32 Frame=0;Frame<6000 && View.Stage<13;++Frame)
+            View.Advance(Rate ? 1.f/Rate : Times[Frame%UE_ARRAY_COUNT(Times)]);
+        const FString Label=FString::Printf(TEXT("%s at %d FPS "),Link.Name,Rate);
+        AddInfo(Label+FString::Printf(TEXT("moving %d, repeated %d, backward %d, changes %d, in view %d"),
+            View.Moving,View.Held,View.Backward,View.Swaps,View.Exposed));
+        TestTrue(Label+TEXT("finishes the session"),View.bDecoded && View.Stage==13 && View.Moving>150);
+        // Simulation rules hold at every frame rate and on every link.
+        TestTrue(Label+TEXT("lands each blow on the match's tick"),View.bBlow && View.Blows==4);
+        TestTrue(Label+TEXT("only a completed reload fills the magazine"),View.bAmmo);
+        TestTrue(Label+TEXT("cannot fire during a change"),View.bRefused);
+        TestTrue(Label+TEXT("only the match completes an action"),View.bFinish);
+        TestEqual(Label+TEXT("weapon is never ready ahead of the match"),View.Early,0);
+        TestEqual(Label+TEXT("hands never move backwards"),View.Backward,0);
+        TestTrue(Label+TEXT("interrupted reload stays in hand while lowering"),View.bHandoff && View.Handoffs==1);
+        if(Link.Lose)
+        {
+            // A long gap stops the hands at the last known pose.
+            TestTrue(Label+TEXT("pauses are short"),View.Held*8<View.Moving);
+            continue;
+        }
+        TestEqual(Label+TEXT("hands never wait for a tick or packet"),View.Held,0);
+        TestTrue(Label+TEXT("swing keeps the match's pace"),View.bPace);
+        TestTrue(Label+TEXT("weapon changes out of sight"),View.Swaps==13 && View.Exposed==0);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWatchLateExchangeTest,"Lastwatch.Gameplay.View.LateExchange",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FWatchLateExchangeTest::RunTest(const FString&)
+{
+    // The last packet before the exchange, then silence.
+    constexpr float Dt=1.f/144.f, Change=Watch::Match::ChangeSeconds;
+    FRifleMotion Late;
+    Late.bReplicated=Late.bStowing=Late.bPreviouslyArmed=true;
+    float Lowest=0;
+    bool bWaits=true;
+    for(int32 I=0;I<20;++I)
+    {
+        const float Lower=Late.Exchange(Dt,3.f,Change*.52f,Change,true,false);
+        bWaits &= Lower>=Lowest && Late.DrawPhase==1;
+        Lowest=Lower;
+    }
+    TestTrue(TEXT("A late packet never raises the outgoing weapon"),bWaits && Lowest>.99f);
+
+    // The next packet is already well into the draw. The new weapon still
+    // rises from its lowest point and finishes only after the match does.
+    Late.bStowing=false;
+    float Raised=0, Largest=0;
+    bool bRises=true;
+    for(int32 I=0;I<60;++I)
+    {
+        const float Left=FMath::Max(0.f,Change*.3f-I*Dt);
+        bRises &= Late.Exchange(Dt,3.1f+I*Dt,Left,Change,true,true)==0;
+        bRises &= Late.DrawPhase>=Raised && (Left<=0 || Late.DrawPhase<1);
+        if(Left>0) Largest=FMath::Max(Largest,Late.DrawPhase-Raised);
+        Raised=Late.DrawPhase;
+    }
+    TestTrue(TEXT("A late exchange raises the new weapon from the bottom"),bRises && Raised==1 && Largest<.075f);
+
+    // Weapon timers share the frame with a view that follows the floor.
+    Watch::Player Stair;
+    Stair.active=true;
+    Stair.floorZ=.18f;
+    const auto Before=Watch::View::FPose::Read(Stair);
+    Stair.floorZ=.36f;
+    Stair.switching=.1f;
+    const auto Step=Before.Blend(Watch::View::FPose::Read(Stair),.5f);
+    TestTrue(TEXT("A change on the stairs keeps the interpolated floor"),FMath::IsNearlyEqual(Step.Position.Z,27.,.001));
+    TestTrue(TEXT("A live timer never completes between ticks"),Watch::View::Remaining(.01f,.016f)>0 &&
+        Watch::View::Remaining(0,.016f)==0 && FMath::IsNearlyEqual(Watch::View::Remaining(.1f,.01f),.09f));
     return true;
 }
 #endif

@@ -8,6 +8,14 @@ namespace Watch::View
     // The local pawn is a camera rig only. Leave yaw, pitch and all combat
     // decisions at their latest values. Never feed this pose back to Match.
     constexpr float Step=1.f/60.f;
+
+    // Only advance a live timer within its current tick. Completion, the
+    // hidden swap and permission to fire still belong to the simulation.
+    inline float Remaining(float Left,float Ahead)
+    {
+        return Left>0 ? FMath::Max(.0001f,Left-Ahead) : 0.f;
+    }
+
     struct FPose
     {
         FVector Position=FVector::ZeroVector;

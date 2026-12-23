@@ -228,30 +228,21 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
     Rifle.bReplicated=!HasAuthority();
     Rifle.bRenderPace=bLive;
     Rifle.SwingDelay=Local.melee()?Local.shotDelay():0.f;
-    Rifle.SwingLeft=Local.cooldown;
+    Rifle.SwingLeft=Watch::View::Remaining(Local.cooldown,FractionalTime);
     Body->Eye->SetWorldRotation(Look);
     Rifle.AimSeconds = Local.raiseTime();
     Rifle.RecoilScale = Local.kick();
     Rifle.Zoom = Local.optic ? 48.f : 52.f;
-    // Only advance a live timer within its current tick. Completion, the
-    // hidden swap and permission to fire still belong to the simulation.
-    const float Load=Local.reload>0 ? FMath::Max(.0001f,Local.reload-FractionalTime) : 0.f;
+    const float Load=Watch::View::Remaining(Local.reload,FractionalTime);
     Rifle.Update(DeltaTime,Match.clock,View.Position,Look,bSight && bReady && !Local.melee() && Local.switching<=0 && Local.castLock<=0,Local.shots,Load,
                  Local.reloadSeconds(),Local.sprinting,Local.landing,Local.z,Local.vertical,View.Crouch);
     Body->Eye->SetRelativeLocation(FVector(0,0,165.f-57.f*View.Crouch)+Rifle.EyeShift);
-    const float Swap=FMath::Max(Rifle.bStowing ? Watch::Match::ChangeSeconds*.5f : 0.f,Local.switching-FractionalTime);
-    const bool ArmedNow=Local.armed() && Local.hp>0 && !bWaitingForWorld;
-    if(!ArmedNow) Rifle.DrawPhase=1;
-    else if(!Rifle.bPreviouslyArmed) Rifle.DrawPhase=0;
-    else if(Swap>0)
-        Rifle.DrawPhase=Rifle.bStowing ? 1.f : FMath::Clamp(1.f-2.f*Swap/Watch::Match::ChangeSeconds,0.f,1.f);
-    else Rifle.DrawPhase=FMath::Min(1.f,Rifle.DrawPhase+DeltaTime/.47f);
-    if(Local.reload>0 || Local.cooldown>0 || bFiring || bSight) Rifle.DrawPhase=1;
-    Rifle.bPreviouslyArmed=ArmedNow;
-    const float SwapWeight=Rifle.bStowing ?
-        FRifleMotion::Ease(0.f,1.f,2.f-2.f*Swap/Watch::Match::ChangeSeconds) : 0.f;
-    const float ArtWeight=FRifleMotion::Ease(0,.22f,Local.castLock)*(1.f-FRifleMotion::Ease(.5f,.63f,Local.castLock));
-    Rifle.CastPhase=ArtWeight;
+    const float SwapWeight=Rifle.Exchange(DeltaTime,Match.clock,
+        Watch::View::Remaining(Local.switching,FractionalTime),Watch::Match::ChangeSeconds,
+        Local.armed() && Local.hp>0 && !bWaitingForWorld,
+        Local.reload>0 || Local.cooldown>0 || bFiring || bSight);
+    const float ArtWeight=Rifle.Prayer(DeltaTime,Match.clock,Local.casts,
+        Watch::View::Remaining(Local.castLock,FractionalTime));
     Rifle.InspectPhase=0;
     RodLower=FMath::FInterpConstantTo(RodLower,Local.creel.active()?1.f:0.f,DeltaTime,4.9f);
     const float Dip=FMath::Max(SwapWeight+.48f*ArtWeight,FRifleMotion::Ease(0.f,1.f,RodLower));
