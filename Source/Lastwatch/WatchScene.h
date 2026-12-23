@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "WatchAudio.h"
 #include "FoeMotion.h"
+#include "HunterFeet.h"
 #include "OrraReach.h"
 #include "TicketMotion.h"
 #include "GateMotion.h"
@@ -104,6 +105,7 @@ private:
             bool bPlanted=false;
         };
         FPlant Steps[2];
+        Watch::HunterFeet::FTrack Hunter;
         FVector Previous=FVector::ZeroVector;
         double HipSink=0.;
         float JumpClock=-1.f, JumpAge=0.f, JumpHeight=0.f, JumpSpeed=0.f, Flight=0.f;
@@ -127,6 +129,7 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
     UPROPERTY() TObjectPtr<UMaterialInterface> SignPaint;
     void BuildLettering();
+    static constexpr int32 PaperStudy=40;
     UPROPERTY() TArray<TObjectPtr<UTexture2D>> Studies;
     UPROPERTY() TObjectPtr<UMaterialInterface> ValleyPaint;
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> ValleyLayers;

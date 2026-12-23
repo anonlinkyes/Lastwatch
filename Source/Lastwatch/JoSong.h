@@ -112,7 +112,7 @@ namespace Watch::JoSong
         {
         case Question:
             if(!(keeper.memories&Chair))
-                return "Jo taps the bowl. 'Two short, one long, one short. I wore a groove in a little chair playing that.'";
+                return "The bowl rings overhead. 'Two short, one long, one short. I wore a groove in my little chair playing that.'";
             if(!(keeper.memories&Radio))
                 return "Jo traces the spoon marks. 'That's my supper song. Try the radio between gates B and C.'";
             return "A woman on the radio finishes Jo's song. 'Jo, your bowl's getting cold.' Sing it back.";
@@ -130,7 +130,7 @@ namespace Watch::JoSong
 
     inline const char* margin(const Player& keeper)
     {
-        if(keeper.song==Stranger) return "Jo taps a blue bowl at the kitchen window behind Mira.";
+        if(keeper.song==Stranger) return "A blue bowl hangs above Jo's kitchen window behind Mira.";
         if(keeper.song==Asked) return next(keeper.memories);
         if(keeper.song==Spent) return "Second helping spent. Jo fills the bowl at the next dawn.";
         return "Once a night, cover up to 12 missing light for you or a keeper within 4 m.";

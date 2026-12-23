@@ -97,8 +97,10 @@ void AWatchScene::PrepareSurfaces()
         TEXT("Limewash_CR"),TEXT("Limewash_N"),
         TEXT("FerryEnamel_CR"),TEXT("FerryEnamel_N"),
         TEXT("MercySigns_CR"),TEXT("MercySigns_N"),
-        TEXT("CartTrack_CR"),TEXT("CartTrack_N")
+        TEXT("CartTrack_CR"),TEXT("CartTrack_N"),
+        TEXT("MercyPaper_CR"),TEXT("MercyPaper_N")
     };
+    static_assert(UE_ARRAY_COUNT(Names)==PaperStudy+2);
     ConstructorHelpers::FObjectFinder<UMaterialInterface> SurfaceAsset(TEXT("/Game/Art/Morning/M_LivingValleyDusk.M_LivingValleyDusk"));
     ValleyPaint=SurfaceAsset.Object;
     ConstructorHelpers::FObjectFinder<UMaterialInterface> Panels(TEXT("/Game/Art/Morning/M_Signpaint.M_Signpaint"));
@@ -189,6 +191,21 @@ void AWatchScene::SetSurface(UMaterialInstanceDynamic* Material,uint32 Pigment,b
     case 0xc94732: case 0x942f29: case 0xf6dcab: case 0x67734a: case 0x343e39: case 0x78432f:
     case 0x2c4853: case 0x243a44: case 0x42636b: case 0x678081:
         Family=Twill; Surface=5; Strength=.88f; Repeat=.41f; SkinRough=.86f; break;
+    // KeepersDress tools share the character's physical UV scale.
+    case 0x516674: case 0xa4adb0: case 0xb36a3e:
+        Family=Flint; Surface=4; Strength=.76f; Repeat=.8f; Metal=.68f; SkinRough=.4f; break;
+    case 0x8e4e31: case 0xcc9053:
+        Family=Boards; Surface=1; Strength=.71f; Repeat=.77f; SkinRough=.69f; break;
+    case 0x603927: case 0x422725:
+        Family=Saddle; Surface=6; Strength=.84f; Repeat=.84f; SkinRough=.62f; break;
+    case 0xb3392f: case 0xf4e3c9: case 0x203449: case 0xaf302c: case 0xf8dfb9: case 0x286674:
+        Family=Twill; Surface=5; Strength=.85f; Repeat=.43f; SkinRough=.83f; break;
+    case 0x183b62: case 0x257dbc: case 0xe0edda: case 0x336e8f:
+        Family=Enamel; Surface=4; Strength=.66f; Metal=.12f; Repeat=.88f; SkinRough=.42f; break;
+    case 0xb46240: case 0xeac690: case 0x287372: case 0x304f73:
+        Family=Enamel; Surface=6; Strength=.57f; Repeat=.72f; SkinRough=.4f; break;
+    case 0x517b72: case 0x627f86: case 0x629396: case 0xabc4ae: case 0x315963:
+        Family=9; Surface=6; Strength=.73f; Repeat=.84f; SkinRough=.37f; break;
     case 0xd0ae82: case 0xc78863: case 0x97a58c: case 0xd1be97: case 0x8c9c99:
         Family=Lime; Surface=1; Strength=.95f; Repeat=1.18f; SkinRough=.81f; break;
     case 0x9e4434: case 0x236163: case 0xb37936: case 0x465963: case 0x4e7263:

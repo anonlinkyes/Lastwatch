@@ -5,6 +5,7 @@
 #include "WatchParty.h"
 #include "WatchGame.h"
 #include "JoSong.h"
+#include "JoChime.h"
 #include "HAL/FileManager.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/App.h"
@@ -42,6 +43,7 @@ void FWatchSupperStudy::Update(AWatchController& Controller,float DeltaTime)
     using Step=EStep;
     using Phase=Watch::Phase;
     namespace Jo=Watch::JoSong;
+    namespace Bell=Watch::JoChime;
     const auto Require=[&](bool Ok,const TCHAR* Why)
     {
         if(Ok || bDone) return;
@@ -162,10 +164,22 @@ void FWatchSupperStudy::Update(AWatchController& Controller,float DeltaTime)
         break;
     }
     case Step::Bowl:
-        if(!Face(2.6f,-11.72f,1.55f)) break;
+        if(!Face(Bell::BowlX,Bell::MarksY,Bell::BowlZ)) break;
         if(++Settled==4)
         {
             Require(P.notice==Jo::Question && P.noticeTime>0,TEXT("The question stays visible while examining the blue bowl"));
+            // A successful conversation alone does not guarantee that
+            // the player can see the four marks while reading the clue.
+            int32 Width=0,Height=0;
+            Controller.GetViewportSize(Width,Height);
+            for(float Side:{-1.f,1.f})
+            {
+                FVector2D Edge;
+                const FVector Rim(Bell::BowlX,Bell::MarksY,Bell::BowlZ+Side*Bell::Radius);
+                Require(Controller.ProjectWorldLocationToScreen(Rim*100.,Edge) &&
+                    Edge.X>Width*.2 && Edge.X<Width*.8 && Edge.Y>Height*.1 && Edge.Y<Height*.71,
+                    TEXT("Keep the enamel rim clear of the HUD and frame edges"));
+            }
             Photo(TEXT("01b-Bowl"));
         }
         if(Settled>=15) Go(Step::Walk);

@@ -18,7 +18,7 @@ For [Steam co-op](Docs/OnlinePlay.md), everyone needs the same build. Remote pla
 
 ## Start from a checkout
 
-**[Source version 0.4.32](Docs/Foundry32.md)** · [First watch](Docs/FirstWatch.md) · [Spellbook](Docs/Spellbook.md) · [Co-op](Docs/OnlinePlay.md) · [Roadmap](Docs/LastwatchRoadmap.md)
+**[Source version 0.4.33](Docs/Mercy33.md)** · [Foundry 0.4.32](Docs/Foundry32.md) · [First watch](Docs/FirstWatch.md) · [Spellbook](Docs/Spellbook.md) · [Co-op](Docs/OnlinePlay.md) · [Roadmap](Docs/LastwatchRoadmap.md)
 
 Clone into a writable folder on Windows. The repository contains the C++ project, Unreal assets, four music tracks, tests and art generators. The Unreal Engine installation is separate. Use UE 5.9, Visual Studio 2022 Build Tools with MSVC v143 x64, the Windows SDK 10.0.26100, the .NET Framework 4.8 SDK and PowerShell 7.
 

@@ -4,6 +4,8 @@
 #include "ArsenalArt.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
@@ -12,8 +14,8 @@ void AWatchScene::BuildLettering()
     namespace Street=Watch::Market;
     namespace Art=Watch::MarketArt;
     using Watch::Brush;
-    // One section, one material, one upload for the whole market. Give
-    // each shop a small bleed margin so lower mips cannot sample a neighbour.
+    // One exterior and one interior section for the entire market. Leave
+    // a bleed margin so lower mips cannot sample a neighbouring plate.
     TArray<FVector> Points,Normals;
     TArray<FVector2D> UV;
     TArray<int32> Faces;
@@ -48,6 +50,48 @@ void AWatchScene::BuildLettering()
     Shopfronts->SetCastShadow(false);
     Shopfronts->SetMaterial(0,SignPaint);
     Shopfronts->CreateMeshSection_LinearColor(0,Points,Faces,Normals,UV,TArray<FLinearColor>(),Tangents,false);
+    if(SignPaint && Studies.IsValidIndex(PaperStudy+1) && Studies[PaperStudy] && Studies[PaperStudy+1])
+    {
+        namespace Press=Watch::PrintShop;
+        Points.Reset();Normals.Reset();UV.Reset();Faces.Reset();Tangents.Reset();
+        for(const auto& P:Press::Prints)
+        {
+            const auto& Site=Street::frame(Street::index(P.Shop));
+            const int32 Start=Points.Num();
+            auto Vertex=[&](double U,double V)
+            {
+                const auto At=Site.world(P.X,P.Y+float(.5-U)*P.Width);
+                Points.Emplace(100.*At.x,100.*At.y,100.*Site.scale*(P.Z+(.5-V)*P.Height));
+                Normals.Emplace(Site.c,Site.s,0);
+                Tangents.Emplace(FVector(Site.s,-Site.c,0),false);
+                constexpr double Size=Press::Size, Atlas=Size*Press::Across;
+                UV.Emplace(((P.Tile%Press::Across)*Size+Press::Trim+U*(Size-2*Press::Trim))/Atlas,
+                           ((P.Tile/Press::Across)*Size+P.Top+V*(P.Bottom-P.Top))/Atlas);
+            };
+            if(P.Base==Press::Mount::Dial)
+            {
+                // Keep the edge of the brass bezel visible around the enamel.
+                Vertex(.5,.5);
+                constexpr int32 Sides=48;
+                for(int32 K=0;K<Sides;++K)
+                {
+                    const double Angle=UE_TWO_PI*K/Sides;
+                    Vertex(.5+.5*FMath::Sin(Angle),.5-.5*FMath::Cos(Angle));
+                    Faces.Add(Start);Faces.Add(Start+1+(K+1)%Sides);Faces.Add(Start+1+K);
+                }
+            }
+            else
+            {
+                Vertex(0,0);Vertex(1,0);Vertex(1,1);Vertex(0,1);
+                for(int32 Corner:{0,2,1,0,3,2})Faces.Add(Start+Corner);
+            }
+        }
+        auto* Ink=UMaterialInstanceDynamic::Create(SignPaint,this);
+        Ink->SetTextureParameterValue(TEXT("Paint"),Studies[PaperStudy]);
+        Ink->SetTextureParameterValue(TEXT("Carving"),Studies[PaperStudy+1]);
+        Shopfronts->SetMaterial(1,Ink);
+        Shopfronts->CreateMeshSection_LinearColor(1,Points,Faces,Normals,UV,TArray<FLinearColor>(),Tangents,false);
+    }
     Shopfronts->RegisterComponent();
 
     // Display actual equipment, unloaded. Centre the bores between the

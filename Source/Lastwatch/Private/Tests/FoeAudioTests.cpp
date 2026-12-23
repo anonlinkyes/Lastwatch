@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FoleyScenarios.h"
 #include "../../FoeMotion.h"
+#include "../../HunterFeet.h"
 #include "../../WatchPacket.h"
 #include "Audio.h"
 #include "HAL/FileManager.h"
@@ -136,6 +137,152 @@ namespace WatchFoeEar
             if (Mix.count) return Mix;
         }
         return {};
+    }
+
+    // Feed the leg solver a deliberately imperfect local blend. Detect
+    // landings by measuring the resulting sole, independently of its
+    // stored contact state and the fallback rig's simulated event.
+    static bool CastFeet(int32 Kind,int32 Hz,int32 Mode)
+    {
+        namespace M=FoeMotion;
+        namespace H=Watch::HunterFeet;
+        // Walk, limp, sprint, pivot and a running hit on either lead.
+        const bool Injury=Mode>=4, Limp=Mode==1 || Injury, Pivot=Mode==3;
+        const float Stride=M::Gaits[Kind].Cycle*(Limp ? .36f:Mode==2 ? 1.f:.28f);
+        const int32 Period=2*FMath::RoundToInt(Hz*(Limp ? .62f:Mode==2 ? .26f:.42f));
+        const float Dt=1.f/Hz;
+        Watch::Match World;
+        World.join(0);
+        World.phase=Watch::Phase::Night;
+        auto& Foe=World.enemies[0];
+        Foe.alive=true; Foe.kind=Kind; Foe.crippled=Limp;
+        Director Here;
+        constexpr Listener Ear{5,0,0};
+        H::FTrack Track;
+        M::FState Pose;
+        Pose.Limp=Limp ? 1.f:0.f;
+        Pose.Effort=Pivot ? 0.f:1.f;
+        Pose.LastAttack=.395f;
+        int32 Sounds=0, Drags=0;
+        FVector Prior[2]={};
+        bool Down[2]={};
+        float HitPhase=.035f+(Mode==5 ? .5f:0.f);
+        for(int32 I=0;I<3*Hz;++I)
+        {
+            // A hit just after landing reduces speed immediately. The
+            // stance still carries the full stride laid down at a run.
+            if(Injury)Pose.Limp=1.f-FMath::Exp(-15.f*I*Dt);
+            const float Length=Injury ? M::Gaits[Kind].Cycle*(1.f-.64f*Pose.Limp):Stride;
+            if(Injury && I)HitPhase=FMath::Frac(HitPhase+42.f*Dt/Length);
+            const float Phase=Injury ? HitPhase:float(I%Period)/Period;
+            const double X=200.+(Pivot ? 0.:Injury ? 42.*Dt*I:double(Stride)*I/Period);
+            const double Yaw=Pivot ? 73.*FMath::Clamp(I*Dt-.3f,0.f,1.9f):0.;
+            const FTransform Root(FRotator(0,Yaw,0),FVector(X,-200.,0.));
+            FTransform Bones[M::JointCount];
+            for(int32 Side=0;Side<2;++Side)
+            {
+                const auto Rig=M::Landmarks(Kind,Side);
+                const float P=FMath::Frac(Phase+.5f*Side);
+                const float Contact=M::Gaits[Kind].Stance+(Kind==1 ? .035f*(2*Side-1):0.f);
+                const float Release=Contact-.085f*Pose.Limp*Side;
+                const float U=FMath::Max(0.f,(P-Release)/(1.f-Release));
+                const float Lead=Pivot ? 0.f:Length*(.5f*Contact-P+M::Smooth(U));
+                const FVector At(Rig.Boot.X-Rig.Ankle.X+Lead,Rig.Boot.Y,Rig.SoleHeight-1.25);
+                Bones[M::FootL+Side]=M::Pivot(Rig.Boot,At,FQuat::Identity);
+            }
+            Pose.StepSide=I%2;
+            H::settle(Track,Pose,Kind,Phase,0.f,Root,Dt,Bones);
+            int32 Land=INDEX_NONE;
+            for(int32 Side=0;Side<2;++Side)
+            {
+                const auto Rig=M::Landmarks(Kind,Side);
+                const auto Foot=Bones[M::FootL+Side]*Root;
+                FVector Sole=Foot.TransformPosition(Rig.Boot);
+                Sole.Z-=M::RestHeight(Kind,Side ? 1.:-1.,Rig.SoleHeight,Foot.GetRotation());
+                const bool Floor=Sole.Z<.00001;
+                if(!Foot.IsValid() || Sole.Z<-.00001 || (Down[Side] && Floor && !Sole.Equals(Prior[Side],.001)))return false;
+                if(Pivot && I && FVector::Dist(Prior[Side],Sole)>320.*Dt)return false;
+                if(I && !Down[Side] && Floor)
+                {
+                    Land=Side;
+                    if(!Pose.StepPoint.Equals(Sole,.001))return false;
+                }
+                Down[Side]=Floor;
+                Prior[Side]=Sole;
+            }
+            if((!Down[0] && !Down[1]) || Pose.StepSide!=Land || Pose.LastAttack!=.395f)return false;
+            if(!Pivot && H::start(Track,Pose,Kind,Phase)!=Phase)return false;
+            Foe.x=float(X*.01); Foe.y=-2;
+            Here.plant(0,Pose.StepSide,float(Pose.StepPoint.X*.01),float(Pose.StepPoint.Y*.01),false,false);
+            const auto Mix=Close(Here.live(float(I*20/Hz)/20.f,Ear,World,0,false));
+            if(Mix.count)
+            {
+                const bool Drag=Land==1 && Limp;
+                if(Land<0 || Mix.count!=1 || Mix.calls[0].sound!=(Drag ? Sound::ToeDrag:Steps[Kind]))return false;
+                ++Sounds;
+                Drags+=int32(Drag);
+            }
+            else if(!Pivot && Land>=0)return false;
+        }
+        // A long pause re-establishes contact silently.
+        FTransform Rest[M::JointCount];
+        Pose.Effort=0;
+        H::settle(Track,Pose,Kind,.32f,0.f,FTransform::Identity,.32f,Rest);
+        if(Pose.StepSide!=INDEX_NONE || Sounds<3 || (Limp && !Drags))return false;
+        // Either foot may lead from rest. Support must start under the
+        // hip, midway through the corresponding authored stance.
+        Pose.Effort=1.f;
+        for(int32 Side=0;Side<2;++Side)
+        {
+            const float Start=H::start(Track,Pose,Kind,.14f+.5f*Side);
+            const float Centre=.5f*(M::Gaits[Kind].Stance+(Kind==1 ? .035f*(2*Side-1):0.f));
+            if(FMath::Abs((Start-.5f*Side-Centre)*Stride)>.001f)return false;
+        }
+        return true;
+    }
+
+    // A sprint halts with one foot well ahead of the hip. Bring the
+    // trailing foot down before taking the final step back to neutral.
+    static bool StopCast(int32 Kind,int32 Hz,int32 Lead)
+    {
+        namespace M=FoeMotion;
+        namespace H=Watch::HunterFeet;
+        H::FTrack Track;
+        M::FState Pose;
+        const float Dt=1.f/Hz;
+        // Halt just after the trailing toe leaves the road, before the
+        // take itself has accumulated enough height to clear the return.
+        const float Phase=.5f*Lead+M::StanceEnd(Kind,1-Lead,0.f)-.5f+.008f;
+        int32 Lands=0;
+        FVector Prior=FVector::ZeroVector;
+        double PeakLift=0.;
+        for(int32 I=0;I<Hz;++I)
+        {
+            Pose.Still=.07f+I*Dt;
+            Pose.Effort=FMath::Exp(-15.f*I*Dt);
+            FTransform Bones[M::JointCount];
+            for(int32 Side=0;Side<2;++Side)
+            {
+                const auto Rig=M::Landmarks(Kind,Side);
+                const double Reach=(Side==Lead ? .22:-.20)*M::Gaits[Kind].Cycle*Pose.Effort;
+                const FVector At(Rig.Boot.X-Rig.Ankle.X+Reach,Rig.Boot.Y,Rig.SoleHeight);
+                Bones[M::FootL+Side]=M::Pivot(Rig.Boot,At,FQuat::Identity);
+            }
+            H::settle(Track,Pose,Kind,Phase,0.f,FTransform::Identity,Dt,Bones);
+            if(!Track.Boots[0].bDown && !Track.Boots[1].bDown)return false;
+            const auto Trail=M::Landmarks(Kind,1-Lead);
+            const FVector Back=Bones[M::FootL+1-Lead].TransformPosition(Trail.Boot);
+            PeakLift=FMath::Max(PeakLift,Back.Z-Trail.SoleHeight);
+            const FVector At=Bones[M::FootL+Lead].TransformPosition(M::Landmarks(Kind,Lead).Boot);
+            if(I && FVector::Dist(Prior,At)>420.*Dt)return false;
+            Prior=At;
+            if(Pose.StepSide!=INDEX_NONE)
+            {
+                if(Pose.StepSide!=(Lands==0 ? 1-Lead:Lead))return false;
+                ++Lands;
+            }
+        }
+        return Lands==2 && PeakLift>1. && Track.Boots[0].bDown && Track.Boots[1].bDown;
     }
 
     static bool Quiet()
@@ -292,6 +439,14 @@ bool FWatchFoeAudio::RunTest(const FString&)
         TestTrue(TEXT("Both feet agree with animated plants at 25 and 90 Hz, including the injured toe"),
             MatchesFeet(Kind,25,false) && MatchesFeet(Kind,90,false) && MatchesFeet(Kind,30,true));
         TestTrue(TEXT("120 Hz foot plants reach the mixer between 24 Hz world packets"),RenderedFeet(Kind));
+        for(int32 Hz:{30,60,144})
+        {
+            for(int32 Mode=0;Mode<6;++Mode)
+                TestTrue(FString::Printf(TEXT("Cast %d at %d Hz gait %d matches its audible sole"),Kind,Hz,Mode),
+                    CastFeet(Kind,Hz,Mode));
+            TestTrue(FString::Printf(TEXT("Cast %d at %d Hz stops on either foot without floating"),Kind,Hz),
+                StopCast(Kind,Hz,0) && StopCast(Kind,Hz,1));
+        }
         const int32 Offset=int32(Reel.size()/2);
         if (!TestTrue(TEXT("One warning before the confirmed hit, local and decoded client"),
             Encounter(Kind,false,false,&Reel))) return false;

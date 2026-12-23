@@ -71,6 +71,12 @@ def free_hand(clip, t):
     return window(t,.002,.095,.85,.996)
 
 
+def drum_open(t):
+    # Follow the Icehouse hinge in ArsenalRig.reloadPose. The firing hand
+    # braces against the frame while the thumb clears the incoming rounds.
+    return window(t,.053,.172,.708,.838)
+
+
 def follow(side, hand, weapon, clip, t, intensity, tool=False):
     """Point an unscaled sleeve down and away from the local wrist.
 
@@ -163,6 +169,10 @@ class Grip:
         return 1.-ease(.034,.115,t*self.duration[clip])
 
     def primary(self, clip, t, pulse):
+        if self.id==5 and clip=='Reload':
+            brace = drum_open(t)
+            return aligned(self.rear,R,(.12*brace,.22*brace,0.),
+                           turn(Z,-5.*brace) @ turn(Y,-3.*brace))
         if not self.tool:
             return aligned(self.rear, R)
         # The saber's original first socket is the high one. Use the high
@@ -223,29 +233,34 @@ class Grip:
         start,free = (.228,.289) if self.id in (1,5) else (.172,.272)
         return ease(start,free,t)*(1.-ease(.514,.59,t))
 
+    def cradle(self,t):
+        # Start to wrap as soon as the rims clear the cylinder's rear face.
+        return ease(.05,.90,self.withdrawn(t))
+
     def loader(self,t,row):
         # The exposed ends of the shells are far too shallow for a full
         # fist. Put the pads on their rims, then close around the sides
         # only once the withdrawn portion can clear the fingers.
-        if not self.box:
+        if self.id==5:
+            # Grip the rear faces, then cup the six cold cores as a unit.
+            # Keep this grip fixed in carrier space through both belt arcs.
+            curl = self.cradle(t)
+            at = Vector((40.88,14.82,-14.10)).lerp(Vector((41.75,16.21,-14.60)),curl)
+            at += Vector((-.39,.14,0.))*4.*curl*(1.-curl)
+            base = pivot(L,turn(Y,90.+2.*curl),at)
+        elif not self.box:
             x,y,z,a,b,c = {
-                5:(40.52,11.90,-15.10,73.,66.,68.),
                 6:(35.65,12.15,-13.14,56.,84.,54.5),
                 7:(35.24,12.03,-13.04,60.,84.,60.6),
                 8:(35.46,11.98,-12.41,79.,77.,76.4),
             }[self.id]
             cap = turn(Z,c) @ turn(Y,b) @ turn(X,a)
-            palm = {5:(42.49,16.24,-14.92),6:(37.41,16.78,-13.7),
+            palm = {6:(37.41,16.78,-13.7),
                     7:(37.14,16.24,-13.62),8:(37.24,16.48,-13.69)}[self.id]
             curl = ease(.32,.92,self.withdrawn(t))
             at = Vector((x,y,z)).lerp(Vector(palm),curl)
             at.x -= (1.6 if self.id==6 else .99)*4.*curl*(1.-curl)
             q = cap.slerp(turn(Y,90.),curl)
-            if self.id==5:
-                # Bring the cylinder loader around the thumb web.
-                turn_out = window(t,.426,.467,.494,.527)+.36*window(t,.281,.300,.312,.332)
-                at += Vector((-2.03,-2.,0.))*turn_out
-                q = turn(Z,-19.*turn_out) @ q
             base = pivot(L,q,at)
         elif self.id==11:
             # Carry the drum underneath, follow its lower rim through
@@ -369,6 +384,13 @@ class Grip:
                      turn(Z,c-2.35*pulse), turn(Z,d-1.73*pulse)]
             thumb = [turn(X,tilt) @ turn(Z,a) for a,tilt in zip(
                 (-62.,50.,7.),(52.,-9.,12.))]
+            if self.id==5 and clip=='Reload':
+                # Fold up against the frame instead of forcing the other
+                # glove to roll off the cartridges to dodge this thumb.
+                u = drum_open(t)
+                thumb = [turn(X,52.-23.*u) @ turn(Y,-9.5*u) @ turn(Z,-62.-13.*u),
+                         turn(X,-9.-4.*u) @ turn(Y,-24.*u) @ turn(Z,50.-3.5*u),
+                         turn(X,12.+4.*u) @ turn(Y,-6.*u) @ turn(Z,7.+25.*u)]
             flex = .28*pulse
         chain(m,'r','index',fingers['index'],index)
         chain(m,'r','thumb',fingers['thumb'],thumb)
@@ -384,6 +406,8 @@ class Grip:
 
     def guide(self,m,clip,t,feed,tab,release,pulse):
         fingers = DIGITS['l']
+        cradle = self.cradle(t) if self.id==5 and feed else 0.
+        arc = 4.*cradle*(1.-cradle)
         for i,d in enumerate(FINGERS):
             tight = self.tool and self.id!=15
             setpoint = (2.5, 4.2, 2.2) if tight else (0.,0.,0.)
@@ -402,8 +426,12 @@ class Grip:
                 curl[1] += arch*held
                 curl[2] += tips[i]*held
             if self.id==5:
-                # The ring and little fingers close behind the cylinder
-                # while the two leading fingertips keep the speedloader level.
+                # The index hooks around the lower rim. The other pads
+                # keep the carrier level as it slides out of the breech.
+                seat = (.45,0.,4.4,4.)[i]
+                carry = (12.5,-2.25,4.,-4.)[i]
+                bow = (-1.95,.05,-.53,0.)[i]
+                curl[0] += feed*(seat+(carry-seat)*cradle+bow*arc)
                 curl[1] += (0.,0.,6.,13.)[i]*feed
                 curl[2] += (0.,0.,4.,10.)[i]*feed
             if self.id==11:
@@ -426,6 +454,10 @@ class Grip:
         if feed and not self.box:
             closing = feed*ease(.32,.92,self.withdrawn(t))
             thumb[0]=turn(Z,{5:8.1,6:10.3,7:5.6,8:8.2}[self.id]*closing) @ thumb[0]
+            if self.id==5:
+                # Roll over the outer lip before pinching on the side.
+                thumb[0] @= turn(X,feed*(-12.3*(1.-cradle)-1.7*arc))
+                thumb[0] @= turn(Z,feed*(21.-24.2*cradle-3.45*arc))
         chain(m,'l','thumb',fingers['thumb'],thumb)
 
     def pose(self, clip, t, row):

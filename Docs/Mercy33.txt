@@ -1,0 +1,38 @@
+LASTWATCH    /    0.4.33    /    Mercy    /    Windows x64
+
+Local development playtest
+
+1. Right-click Lastwatch-0433-Mercy.zip and choose Extract All. Choose
+   a short writable folder. Keep the entire extracted folder together.
+2. For the offline test, open PowerShell in the folder with this README.
+   Run the following command.
+
+   .\Windows\Lastwatch.exe -NoSteam
+
+   Double-clicking Windows\Lastwatch.exe also launches the game but can
+   connect to Steam. The development app can appear as Spacewar.
+3. Choose New Game > Town start (N, D) and use seed 1048.
+
+Walk to the kitchen. Approach Jo from the left, then from the centre.
+Try a shop from the front steps, walk up to the counter and press E.
+Start with the letter at the post office. Follow the red cloth through
+the market and look closely at the school drawing and the flood clock.
+
+At night, watch a creature slow after a leg hit. Listen for the injured
+foot as it turns. Press B to check weapon requirements. If you have the
+Icehouse revolver, fire a few rounds and press R to reload.
+
+Default controls
+WASD moves. Left Shift sprints. Space jumps. Left Control crouches.
+Right-click aims. Left-click attacks. Q or the wheel swaps weapons.
+I inspects. Tab opens the field guide. Escape opens the menu.
+
+Requirements
+Windows 10 or 11 x64, DirectX 12 graphics, keyboard and mouse. Allow
+6 GB of free space for the ZIP, extraction and local data. The unsigned
+development package includes the Microsoft Visual C++ x64 runtime
+installer at Windows\Engine\Extras\Redist\en-us\vc_redist.x64.exe.
+Unreal Editor and Blender are unnecessary for play.
+
+Everyone in a co-op session needs the same build. Separate-PC play has
+not been verified for this version.

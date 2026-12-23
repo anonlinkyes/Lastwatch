@@ -1,6 +1,7 @@
 #include "WatchCast.h"
 #include "WatchScene.h"
 #include "WatchGame.h"
+#include "HunterStudy.h"
 #include "TownLife.h"
 #include "Animation/AnimSequence.h"
 #include "Components/PoseableMeshComponent.h"
@@ -32,7 +33,7 @@ namespace WatchStage
 
     // Pose assets store *local* transforms, including Blender's bone-axis
     // frame. Remove the rest basis once when attaching a rigid game prop.
-    FTransform socket(const UPoseableMeshComponent& ActorMesh,FName Name)
+    FTransform socket(const UPoseableMeshComponent& ActorMesh,FName Name,FVector* BindOrigin=nullptr)
     {
         const auto& Ref=ActorMesh.GetSkinnedAsset()->GetRefSkeleton();
         int32 Bone=Ref.FindBoneIndex(Name);
@@ -42,6 +43,7 @@ namespace WatchStage
             Home*=Ref.GetRefBonePose()[Bone];
             Pose*=ActorMesh.BoneSpaceTransforms[Bone];
         }
+        if(BindOrigin)*BindOrigin=Home.GetTranslation();
         return Home.Inverse()*Pose;
     }
 
@@ -59,6 +61,42 @@ namespace WatchStage
         auto& Local=Bones[Target];
         Local=((Local*Parent)*Offset).GetRelativeTransform(Parent);
         Local.NormalizeRotation();
+    }
+
+    // Wrist-space offsets and tool anchors use the same centimetre
+    // coordinates as Keepers.grip and KeeperMotion.py.
+    FVector gripOffset(double Sign)
+    {
+        return FVector(6.45,-2.72*Sign,0.);
+    }
+
+    // Blending local forearm rotations and a free tool independently can
+    // separate them. Keep the animated rotation, then seat the handle in
+    // the palm. Both hands share the rigid drawknife.
+    void seatTools(UPoseableMeshComponent& Body,int32 Worker)
+    {
+        namespace Shop=Watch::TownLife;
+        static const FVector Pick[Shop::Workers][2]={
+            {FVector(.49,-16.41,-.04),FVector(-.19,.91,-.8)},    // net, shuttle
+            {FVector(-.55,.14,0.),FVector(-3.4,0.,-3.76)},        // ladle, bowl
+            {FVector(-.19,-22.1,7.85),FVector(-.19,22.1,7.85)}}; // grips
+        const auto Palm=[&Body](FName Wrist,double Sign)
+        {
+            FVector Bind;
+            const auto Motion=socket(Body,Wrist,&Bind);
+            return Motion.TransformPosition(Bind+gripOffset(Sign));
+        };
+        const auto Tool=socket(Body,TEXT("Tool"));
+        const bool Shared=Worker==Shop::Bram;
+        const auto Other=Shared ? Tool : socket(Body,TEXT("Carry"));
+        const FVector Left=Palm(TEXT("WristL"),-1.)-Tool.TransformPosition(Pick[Worker][0]);
+        const FVector Right=Palm(TEXT("WristR"),1.)-Other.TransformPosition(Pick[Worker][1]);
+        if(Shared) adjust(Body,TEXT("Tool"),FTransform(.5*(Left+Right)));
+        else
+        {
+            adjust(Body,TEXT("Tool"),FTransform(Left));
+            adjust(Body,TEXT("Carry"),FTransform(Right));
+        }
     }
 
     FTransform turnAbout(FVector At,FRotator Rotation)
@@ -207,8 +245,11 @@ void AWatchScene::KeepWork(int32 Index,int32 Who,const FTransform& Base,float Cl
     const float Visitor=(1.f-ease(175,480,float(Eye.Size2D())))*ease(-85,55,float(Eye.X));
     const float Pause=ease(.57f,.94f,FMath::Sin(Clock*.78f+2.14f*Index));
     SampleTake(Slot,3,loop(Clock*(Tempo[Index]/UE_TWO_PI)));
-    SampleTake(Slot,0,loop((Clock+Index)*.20833333f),Pause*.62f+Visitor*.32f);
+    // Bram looks up at visitors without lifting the blade through a cut.
+    const float Idle=Index==Watch::TownLife::Bram ? Pause : Pause*.62f+Visitor*.32f;
+    SampleTake(Slot,0,loop((Clock+Index)*.20833333f),Idle);
     SampleTake(Slot,4,loop(Clock/3.4f),Speech);
+    seatTools(*Body,Index);
     const auto Face=socket(*Body,TEXT("Head")).TransformPosition(FVector(0,0,150));
     const auto Near=(Eye-Face).Rotation();
     adjust(*Body,TEXT("Head"),turnAbout(Face,FRotator(
@@ -493,7 +534,7 @@ namespace WatchStage
         const FVector Root=location(Upper);
         const FVector Elbow=location(Lower);
         const FVector Hand=location(Wrist);
-        Target-=Hold.RotateVector(FVector(6.45,-2.72*S,0));
+        Target-=Hold.RotateVector(gripOffset(S));
         const double A=(Elbow-Root).Length(),B=(Hand-Elbow).Length();
         const auto Reach=(Target-Root).GetSafeNormal(UE_SMALL_NUMBER,FVector(1,0,0));
         const double Dist=FMath::Clamp((Target-Root).Length(),FMath::Abs(A-B)+.1,A+B-.45);
@@ -622,9 +663,9 @@ bool AWatchScene::AnimateHunter(int32 Index,int32 Kind,const FTransform& Base,fl
     const int32 Slot=Hunters+Index;
     auto* Body=Performer(Slot,Watch::Cast::Humans+Kind,Base);
     if(!Body)return false;
-    const auto& Step=Gaits[Index];
+    auto& Step=Gaits[Index];
     auto& Motion=Performances[Slot];
-    constexpr float Cycle[]={152.f,116.f,172.f},Breath[]={3.7f,2.2f,1.7f};
+    constexpr float Breath[]={3.7f,2.2f,1.7f};
     if(Living[Index].Kind!=Kind)
     {
         Motion.Cycle=float(Step.Phase);
@@ -634,7 +675,10 @@ bool AWatchScene::AnimateHunter(int32 Index,int32 Kind,const FTransform& Base,fl
     const float Run=ease(.27f,1.f,Step.Drive);
     Motion.Running+=(Run-Motion.Running)*(1.f-FMath::Exp(-14.f*Dt));
     const float Length=FMath::Lerp(.28f,1.f,Motion.Running);
-    Motion.Cycle=loop(Motion.Cycle+Travel/(Cycle[Kind]*FMath::Lerp(Length,.36f,Step.Limp)));
+    const float Curve=Watch::HunterFeet::curve(Kind,Step);
+    const float Stride=FoeMotion::Gaits[Kind].Cycle*FMath::Lerp(Length,.36f,Step.Limp);
+    const float Start=Watch::HunterFeet::start(Motion.Hunter,Step,Kind,Motion.Cycle);
+    Motion.Cycle=loop(Start+Travel*(1.f+FMath::Abs(Curve))/Stride);
     const float Phase=Motion.Cycle;
     const float Move=Step.Effort;
     SampleTake(Slot,0,loop(Clock*Breath[Kind]/UE_TWO_PI+.319f*Index));
@@ -665,11 +709,32 @@ bool AWatchScene::AnimateHunter(int32 Index,int32 Kind,const FTransform& Base,fl
         SampleTake(Slot,5,Step.AfterHit*2.5f,ease(0,.028f,Step.AfterHit)*(1.f-ease(.13f,.4f,Step.AfterHit)));
     if(Depth>0.f)
         SampleTake(Slot,7,1.f-Depth/2.65f,ease(0,.45f,Depth));
+    // Bind the audible step to the final cast, after the run, limp and
+    // hit blends. Keep the procedural event if this rig is incomplete.
+    const auto& Ref=Body->GetSkinnedAsset()->GetRefSkeleton();
+    static const FName Leg[]={TEXT("ThighL"),TEXT("ThighR"),TEXT("ShinL"),
+        TEXT("ShinR"),TEXT("FootL"),TEXT("FootR")};
+    bool bRig=Ref.FindBoneIndex(TEXT("Pelvis"))!=INDEX_NONE;
+    for(FName Name:Leg) bRig&=Ref.FindBoneIndex(Name)!=INDEX_NONE;
+    if(Depth>0.f || Living[Index].Kind!=Kind || !bRig ||
+       FVector::DistSquared2D(Base.GetLocation(),Motion.Previous)>75.*75.)
+        Motion.Hunter={};
+    Motion.Previous=Base.GetLocation();
+    if(Depth<=0.f && bRig)
+    {
+        EffectBones[FoeMotion::Pelvis]=socket(*Body,TEXT("Pelvis"));
+        EffectBones[FoeMotion::FootL]=socket(*Body,TEXT("FootL"));
+        EffectBones[FoeMotion::FootR]=socket(*Body,TEXT("FootR"));
+        Watch::HunterFeet::settle(Motion.Hunter,Step,Kind,Phase,Curve,Base,Dt,EffectBones);
+        // Parents first. Each offset is relative to the already corrected
+        // parent chain so the shin meets the same ankle as the foot.
+        for(int32 I=0;I<UE_ARRAY_COUNT(Leg);++I)
+            adjust(*Body,Leg[I],socket(*Body,Leg[I]).Inverse()*EffectBones[FoeMotion::ThighL+I]);
+    }
     FinishTake(Slot);
     // Use the actual blended claw for the strike cord, including its
     // windup and recoil. Afflictions ride the same visible chest and legs.
     // Keep procedural offsets when a skin or one of its joints is absent.
-    const auto& Ref=Body->GetSkinnedAsset()->GetRefSkeleton();
     auto Anchor=[&](FoeMotion::EJoint Joint,FName Name)
     {
         if(Ref.FindBoneIndex(Name)!=INDEX_NONE) EffectBones[Joint]=socket(*Body,Name);
@@ -679,6 +744,25 @@ bool AWatchScene::AnimateHunter(int32 Index,int32 Kind,const FTransform& Base,fl
     Anchor(FoeMotion::Torso,TEXT("Torso"));
     Anchor(FoeMotion::ShinL,TEXT("ShinL"));
     Anchor(FoeMotion::ShinR,TEXT("ShinR"));
+#if WITH_DEV_AUTOMATION_TESTS
+    if(auto* Probe=Watch::HunterStudy::Capture; Probe && Probe->Index==Index)
+    {
+        Probe->Kind=Kind;
+        Probe->Cycle=Motion.Cycle;
+        Probe->StepSide=Step.StepSide;
+        Probe->StepPoint=Step.StepPoint;
+        for(int32 I=0;I<2;++I)
+        {
+            const FName Name=I ? TEXT("FootR"):TEXT("FootL");
+            const auto Foot=socket(*Body,Name)*Base;
+            const auto Rig=FoeMotion::Landmarks(Kind,I);
+            Probe->Boot[I]=Foot.TransformPosition(Rig.Boot);
+            Probe->Sole[I]=Probe->Boot[I];
+            Probe->Sole[I].Z-=FoeMotion::RestHeight(Kind,I ? 1.:-1.,Rig.SoleHeight,Foot.GetRotation());
+            Probe->Height[I]=Probe->Sole[I].Z-Base.GetLocation().Z;
+        }
+    }
+#endif
     return true;
 }
 

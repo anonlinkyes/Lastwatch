@@ -1,4 +1,5 @@
 #include "WatchAudio.h"
+#include "HunterStudy.h"
 #include "Arsenal.h"
 #include "GunCycle.h"
 #include "RifleAudio.h"
@@ -969,13 +970,25 @@ void FWatchAudio::Opening(float Clock, const FVector& ViewCm, float Yaw)
 void FWatchAudio::Ambience(float Clock, const FVector& ViewCm, float Yaw, const Watch::Match& Match,
                            int32 Slot, bool bOnRoad)
 {
-    if (!Voices[0].IsValid()) return;
+    // The offscreen study copies the same foreground calls before mixing.
+    // Keep the director running without opening an audio device for the test.
+    const bool Audible=Voices[0].IsValid();
+#if WITH_DEV_AUTOMATION_TESTS
+    auto* Study=Watch::HunterStudy::Capture;
+    if (!Audible && !(Study && Study->Audio)) return;
+#else
+    if (!Audible) return;
+#endif
     if (!Field) Field=MakeShared<FWatchFieldStream,ESPMode::ThreadSafe>();
     const Watch::Foley::Listener Eye{float(ViewCm.X*.01),float(ViewCm.Y*.01),Yaw};
     Watch::Foley::WeatherMix Mix;
     const auto Weather = Watch::Weather::sample(Match.seed,Match.clock,int(Watch::Regions::biome(Match.seed)),Match.night());
     Mix = {Weather.Rain,Weather.Wind,Weather.Snow,Weather.Dust,Weather.Thunder,Weather.Spray};
-    SendField(Field->Director.live(Clock,Eye,Match,Slot,bOnRoad,Mix));
+    const auto Calls=Field->Director.live(Clock,Eye,Match,Slot,bOnRoad,Mix);
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Study && Study->Audio) *Study->Audio=Calls;
+#endif
+    if (Audible) SendField(Calls);
 }
 
 void FWatchAudio::SendField(const Watch::Foley::Frame& Frame)
