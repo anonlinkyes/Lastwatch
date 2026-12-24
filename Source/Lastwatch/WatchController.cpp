@@ -217,6 +217,9 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
         FractionalTime=State->ViewRemainder();
     }
     else if(bLive) View=PeerView.Sample(View,Match.clock,DeltaTime);
+    const float PoseClock=!bLive ? Match.clock : HasAuthority()
+        ? FMath::Max(0.f,Match.clock-Watch::View::Step+FractionalTime)
+        : FMath::Max(0.f,float(PeerView.Cursor));
     Body->SetActorLocation(View.Position);
 
     const bool bReady = Local.hp > 0 && Local.reload <= 0 &&
@@ -229,14 +232,16 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
     Rifle.bRenderPace=bLive;
     Rifle.SwingDelay=Local.melee()?Local.shotDelay():0.f;
     Rifle.SwingLeft=Watch::View::Remaining(Local.cooldown,FractionalTime);
-    Body->Eye->SetWorldRotation(Look);
     Rifle.AimSeconds = Local.raiseTime();
     Rifle.RecoilScale = Local.kick();
     Rifle.Zoom = Local.optic ? 48.f : 52.f;
     const float Load=Watch::View::Remaining(Local.reload,FractionalTime);
     Rifle.Update(DeltaTime,Match.clock,View.Position,Look,bSight && bReady && !Local.melee() && Local.switching<=0 && Local.castLock<=0,Local.shots,Load,
-                 Local.reloadSeconds(),Local.sprinting,Local.landing,Local.z,Local.vertical,View.Crouch);
-    Body->Eye->SetRelativeLocation(FVector(0,0,165.f-57.f*View.Crouch)+Rifle.EyeShift);
+                 Local.reloadSeconds(),Local.sprinting,View.Landing,View.Height,View.Vertical,View.Crouch,PoseClock);
+    // Pose the eye once. Apply this frame's mouse rotation directly even
+    // when the simulation or the remote position has not advanced.
+    const FVector Eye=View.Position+FVector(0,0,165.f-57.f*View.Crouch)+Rifle.EyeShift;
+    Body->Eye->SetWorldLocationAndRotation(Eye,Look);
     const float SwapWeight=Rifle.Exchange(DeltaTime,Match.clock,
         Watch::View::Remaining(Local.switching,FractionalTime),Watch::Match::ChangeSeconds,
         Local.armed() && Local.hp>0 && !bWaitingForWorld,
@@ -282,7 +287,7 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
     {
         const FVector Barrel=Watch::ArsenalArt::sockets(Local.weapon,Local.barrel).muzzle;
         const FVector Reach=Rifle.Grip.TransformPosition(Barrel);
-        const float Contact=Watch::FStockClearance::obstruction(Match,Local,Look,Reach);
+        const float Contact=Watch::FStockClearance::obstruction(Match,Local,Look,Reach,Eye);
         if(CoverPose.advance(DeltaTime,Contact)>0.f)
             Rifle.Grip*=CoverPose.offset(Rifle.Aim,(1.f-Rifle.Run)*(1.f-FMath::Min(1.f,Dip)));
     }
@@ -297,7 +302,7 @@ void AWatchController::ShowWorld(AWatchPawn* Body, const Watch::Match& Match, fl
         const float PickBlend=PickTurn.Update(DeltaTime,EquippedPick,EquippedPick && Match.pickReady(Slot),Swing,Delay);
         Rifle.PickBlend=PickBlend;
         const auto Pose=Watch::ArsenalArt::pose(Local.weapon,Local.barrel,Rifle.Reload,
-            Rifle.Action,Swing,Match.clock,Rifle.Grip,Delay,PickBlend,
+            Rifle.Action,Swing,PoseClock,Rifle.Grip,Delay,PickBlend,
             Watch::GunCycle::action(Local.weapon,Rifle.ShotAge),Rifle.ContactResponse(Local.impact,DeltaTime),
             Rifle.ShotAge,Rifle.Run,Local.ammo==0,Local.capacity()-Local.ammo);
         Rifle.Palm=Pose.Palm; Rifle.Sleeve=Pose.Sleeve; Rifle.Pack=Pose.Pack;
@@ -343,7 +348,7 @@ void AWatchController::PlayerTick(float DeltaTime)
         FParse::Param(FCommandLine::Get(),TEXT("NoSteam")) && FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"));
     if (bReceived && bPacing && Slot==0 && GetNetMode()==NM_Standalone)
     {
-        DeltaTime=1.f/144.f;
+        DeltaTime=AWatchState::PacingDelta();
         DrivePacing();
     }
     else if (bReceived && FApp::IsUnattended() && FParse::Param(FCommandLine::Get(), TEXT("WatchMotionStudy")))

@@ -244,7 +244,8 @@ struct FRifleMotion
 
     void Update(float Dt, float Clock, const FVector& Position, const FRotator& Look,
                 bool bAim, int32 Shots, float ReloadLeft, float Duration,
-                bool bRun = false, float Landing = 0, float Height = 0, float Vertical = 0, float Crouch = 0)
+                bool bRun = false, float Landing = 0, float Height = 0, float Vertical = 0, float Crouch = 0,
+                float PoseClock = -1.f)
     {
         Dt = Watch::GunCycle::frameStep(Dt);
         FVector Travel = bHadPose ? Position-LastPosition : FVector::ZeroVector;
@@ -256,7 +257,10 @@ struct FRifleMotion
         const float Speed=Pace.stride();
         LastPosition = Position;
         const float Catch = 1.f - FMath::Exp(-13.f*Dt);
-        Vertical=JumpSpeed(Clock,Height,Vertical);
+        // Sample locomotion and breathing on the displayed timeline.
+        // Action timers still use the unmodified packet timestamp.
+        if(PoseClock<0) PoseClock=Clock;
+        Vertical=JumpSpeed(PoseClock,Height,Vertical);
         const bool bInAir = !Watch::FootCycle::ground(Height,Vertical);
         const bool bTouchdown = !Feet.grounded && !bInAir;
         Feet.travel(Distance*.01,!bInAir,bRun,Crouch>.48f);
@@ -353,11 +357,11 @@ struct FRifleMotion
         FVector Move(
             -3.25f*Kick+4.8f*Roll+Port.Forward*CarryRun-1.2f*Tuck-.75f*Dip+1.8f*Rest+
             Drive*(1.34f*ArmSwing+.4f*Bob) - .4f*Land - 2.45f*Load,
-            -16.f*Aim - 1.4f*Roll + Port.Side*CarryRun + Loose*(.91f*March*Sway+.135f*FMath::Sin(Clock*1.3f)) -
+            -16.f*Aim - 1.4f*Roll + Port.Side*CarryRun + Loose*(.91f*March*Sway+.135f*FMath::Sin(PoseClock*1.3f)) -
             2.85f*Bank + Loose*.24f*DragYaw +
             .23f*Lift*Side + Drive*(2.52f*Sway+.45f*Bounce) + .65f*Tuck,
             7.2f*Aim + 1.3f*Rest + 1.6f*Roll + Port.Up*CarryRun - 2.65f*Land - 1.4f*InFlight +
-            Loose*(.78f*March*Bob+.21f*FMath::Sin(Clock*1.93f)-.66f*Lean) + .38f*Lift - 1.65f*Dip +
+            Loose*(.78f*March*Bob+.21f*FMath::Sin(PoseClock*1.93f)-.66f*Lean) + .38f*Lift - 1.65f*Dip +
             Drive*(2.57f*Bounce-.67f*Sway) - .85f*Tuck - .62f*Load);
         FRotator Rotation(
             4.05f*Lift + Loose*(DragPitch+.49f*March*Bob) + 8.f*Roll - 3.4f*Tuck + Port.Pitch*CarryRun +

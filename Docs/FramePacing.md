@@ -10,6 +10,8 @@ Run these in PowerShell 7 from the project root. Set `$stage` to the folder with
 .\Tests\Run.ps1
 .\Lastwatch.ps1 Test
 .\Lastwatch.ps1 Pacing
+.\Lastwatch.ps1 Pacing -Uneven
+.\Lastwatch.ps1 NetMotion -LossPct 5 -LatencyMs 30
 $stage = 'Builds\Windows'
 .\Tools\CheckPackaged.ps1 -Folder $stage -Pacing -Height 2160 -FrameCap 0 -ExpectParty -ExpectCompanion
 .\Tools\CheckPackaged.ps1 -Folder $stage -NetworkMotion -FrameCap 0
@@ -18,6 +20,19 @@ $stage = 'Builds\Windows'
 ```
 
 The editor pacing check switches rapidly between seeds during generation. The packaged check runs the ordinary transitions, then the controls, screen captures and two-process loopback test. Use `-VisualOnly` to skip loopback. A successful result on one PC gives no evidence about Steam relay connectivity or internet latency.
+
+### Camera checks
+
+The host draws between two accepted 60 Hz positions. It matches the velocity at each end where possible and limits each axis at a stop or wall. Look input is current every frame. The camera pose has no effect on combat, collision or network state.
+
+The guest uses the latest received motion history. A regular 30 Hz stream starts with 42 ms of slack. Gaps temporarily raise the target to at most 70 ms. The last part of a step eases toward the newest position during starvation, and playback can run up to 20% faster to recover. A long stall can still exhaust the buffer or force a reset. The 130 ms safety limit on history is separate from the target and does not include transport time.
+
+* `Pacing -Uneven` alternates 4.17 ms and 9.72 ms steps for the controller and simulation. `LASTWATCH STRIDE` compares each measured sprint step to 850 cm/s times its own duration. Both pacing runs require less than 0.05 cm maximum error. The terrain count is specific to seed 1048 on Foundry and includes only valley materials. Check the generated layer totals when the landscape changes.
+* `NetMotion` runs the editor version of the two-process probe with a 144 FPS cap. The cap is independent of actual rendering throughput.
+* `Lastwatch.Gameplay.View.StartStop` compares 300 fractional steps to the movement integrator through acceleration, strafing, reversal and braking. It also checks a blocked step and a recall. `View.Landing` checks that the gun compresses once, at the displayed landing.
+* `Lastwatch.Gameplay.View.SprintPacketGaps` replays six seconds of simulated 20 and 30 Hz snapshots with 0–16 ms of jitter and every seventh snapshot missing. It checks 60, 120, 144, 165 and 240 FPS, counts steps below 0.005 cm after a half-second warm-up, and checks recovery after a second of clean 30 Hz updates.
+
+For a visible playtest, start in town, sprint past a nearby post, strafe both ways and brake. Repeat while looking across the post, jumping, crouching and aiming. Check for a moving sight after stopping, a second dip on landing, or a weapon that tucks against cover before the camera reaches it. Repeat with a guest and compare a stable connection to a lossy one.
 
 The motion-only run renders two 960×540 offscreen instances on loopback. Both controllers request a sprint down the same lane. Between 3 m and 8 m, each reports the number of held samples, reversals, largest step and greatest distance ahead of its latest known position. Packet simulation applies to each process's outgoing traffic. The test checks that Unreal acknowledged both settings. A pause at the last known position is possible if the guest runs out of snapshots. A pass checks forward progress and bounds, and does not require zero holds.
 
@@ -47,7 +62,7 @@ Check the delivery cook for the number of PSOs written. On launch, look for `Ope
 
 The pacing drill runs the real controller in an unattended, offscreen solo session with a fixed 144 Hz input and simulation accumulator clock. The authoritative simulation still steps at 60 Hz. It samples forward camera travel for 51 frames of steady sprint, aims, fires once, measures 66 frames during the reload, switches weapons mid-exchange and enters two more terrain layouts. Watch for repeated camera positions, held reload poses, oversize steps or missing geometry. The motion checks are deterministic. Rendering throughput is measured separately.
 
-The log markers distinguish four different costs.
+The log markers distinguish movement from loading and rendering costs.
 
 - `LASTWATCH TRANSITION` measures wall time spent inside the controller's world presentation for the seed change.
 - `LASTWATCH TOWN ready` measures prop replacement, including time spent waiting between frames, and the most expensive game-thread slice.

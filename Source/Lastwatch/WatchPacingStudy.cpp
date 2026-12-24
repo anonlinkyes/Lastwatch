@@ -9,6 +9,7 @@
 #include "InputKeyEventArgs.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "PipelineStateCache.h"
 #include "ProceduralMeshComponent.h"
 #include "UnrealClient.h"
@@ -19,6 +20,7 @@ struct FWatchPacingStudy
 {
     int32 Frame=0, Samples=0, Repeats=0, ReloadHolds=0, ReloadSteps=0;
     double LastX=0, LastTime=0, Distance=0, Largest=0, MaxShow=0, MaxFrame=0;
+    double WorstError=0, PeakSpeed=0;
     float LastLoad=0;
     bool bRan=true, bAimed=false, bStowed=false, bDrawn=false;
     bool bGuarded=true, bVisible=false, bFired=false;
@@ -95,6 +97,8 @@ void AWatchController::MeasurePacing(AWatchPawn& Body,const Watch::Player& Local
         Run.Repeats+=FMath::Abs(Travel)<.005;
         Run.Distance+=Travel;
         Run.Largest=FMath::Max(Run.Largest,Travel);
+        Run.WorstError=FMath::Max(Run.WorstError,FMath::Abs(Travel-850.*AWatchState::PacingDelta()));
+        Run.PeakSpeed=FMath::Max(Run.PeakSpeed,Travel/AWatchState::PacingDelta());
         Run.bRan &= Local.sprinting && Rifle.Run>.9f;
     }
     if(F>=270 && F<286 && Rifle.Aim>.98f) Run.bAimed=true;
@@ -125,7 +129,9 @@ void AWatchController::MeasurePacing(AWatchPawn& Body,const Watch::Player& Local
     TInlineComponentArray<UProceduralMeshComponent*> Surfaces(Scene);
     int32 Triangles=0;
     for(auto* Surface:Surfaces)
-        if(Surface->IsRegistered())
+        // Market lettering is also procedural but isn't a terrain page.
+        if(Surface->IsRegistered() && Scene->ValleyLayers.ContainsByPredicate(
+            [Surface](const auto& Layer){ return Layer.Get()==Surface->GetMaterial(0); }))
             for(int32 Part=0;Part<Surface->GetNumSections();++Part)
                 Triangles+=Surface->GetProcMeshSection(Part)->ProcIndexBuffer.Num()/3;
     UE_LOG(LogTemp,Display,TEXT("LASTWATCH PACING TERRAIN ready=%d seed=%u triangles=%d"),
@@ -134,10 +140,12 @@ void AWatchController::MeasurePacing(AWatchPawn& Body,const Watch::Player& Local
     UE_LOG(LogTemp,Display,TEXT("LASTWATCH TRAVEL guarded=%d visible=%d firstVisibleMs=%.2f deliberateShot=%d startupHitches=%u/%u activeHitches=%u/%u"),
         int32(Run.bGuarded),int32(Run.bVisible),Run.VisibleMs,int32(Run.bFired),Run.StartupGraphics,Run.StartupCompute,
         PSO.GraphicsPSOHitches-Run.StartupGraphics,PSO.ComputePSOHitches-Run.StartupCompute);
+    UE_LOG(LogTemp,Display,TEXT("LASTWATCH STRIDE maxErrorCm=%.4f peakSpeedCmS=%.2f"),
+        Run.WorstError,Run.PeakSpeed);
     const bool Good=Run.bGuarded && Run.bVisible && Run.bFired &&
         Run.bRan && Run.bAimed && Run.bStowed && Run.bDrawn && Run.Distance>275. &&
-        Scene->TerrainReady() && ViewMatch()->seed==1048 && Triangles==484960 &&
-        !Run.Repeats && Run.Largest<6.4 && Run.ReloadSteps==66 && !Run.ReloadHolds;
+        Scene->TerrainReady() && ViewMatch()->seed==1048 && Triangles==549408 &&
+        !Run.Repeats && Run.WorstError<.05 && Run.ReloadSteps==66 && !Run.ReloadHolds;
     UE_LOG(LogTemp,Display,TEXT("LASTWATCH PACING %s repeated=%d/%d cm=%.2f largestStepCm=%.3f reloadHolds=%d/%d sprint=%d aim=%d stow=%d draw=%d peakShowMs=%.2f peakWallMs=%.2f runtimePSOs=%u graphicsHitches=%u computeHitches=%u"),
         Good ? TEXT("PASS") : TEXT("FAIL"),Run.Repeats,Run.Samples,Run.Distance,Run.Largest,
         Run.ReloadHolds,Run.ReloadSteps,int32(Run.bRan),int32(Run.bAimed),int32(Run.bStowed),int32(Run.bDrawn),

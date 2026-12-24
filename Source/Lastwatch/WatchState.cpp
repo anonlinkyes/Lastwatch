@@ -231,7 +231,7 @@ void AWatchState::Step(float Seconds)
     {
         FWatchInput& Input = Inputs[Slot];
         Watch::Player& Body = Simulation.players[Slot];
-        PreviousView[Slot]=Watch::View::FPose::Read(Body);
+        PreviousView[Slot]=Watch::View::FPose::Read(Body,Inertia[Slot].velocity());
         if (!Body.active) continue;
         if (Body.hp <= 0 || Simulation.phase == Watch::Phase::Lost || Simulation.phase == Watch::Phase::Won)
         {
@@ -283,6 +283,16 @@ void AWatchState::Step(float Seconds)
     if(bDark && (Simulation.phase==Watch::Phase::Day || Simulation.canDepart())) RecordDawn();
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
+float AWatchState::PacingDelta()
+{
+    // Keep the drill's average cadence. Alternate short and long frames
+    // so reusing the preceding frame's simulation time becomes observable.
+    static const bool bUneven=FParse::Param(FCommandLine::Get(),TEXT("WatchUneven"));
+    return (bUneven ? ((GFrameCounter&1) ? .6f : 1.4f) : 1.f)/144.f;
+}
+#endif
+
 void AWatchState::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -298,7 +308,7 @@ void AWatchState::Tick(float DeltaSeconds)
         DeltaSeconds = StepSize;
     static const bool bPacing=FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("WatchPacing")) &&
         FParse::Param(FCommandLine::Get(),TEXT("NoSteam")) && FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"));
-    if (bPacing && GetNetMode()==NM_Standalone) DeltaSeconds=1.f/144.f;
+    if (bPacing && GetNetMode()==NM_Standalone) DeltaSeconds=PacingDelta();
 #endif
     StepDebt = FMath::Min(.25f, StepDebt + DeltaSeconds);
     while (StepDebt >= StepSize)

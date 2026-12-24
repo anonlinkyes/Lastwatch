@@ -59,7 +59,8 @@ public:
     const Watch::Match& Read() const { return Simulation; }
     Watch::View::FPose LocalPose(int32 Slot) const
     {
-        return PreviousView[Slot].Blend(Watch::View::FPose::Read(Simulation.players[Slot]),StepDebt/Watch::View::Step);
+        const auto Current=Watch::View::FPose::Read(Simulation.players[Slot],Inertia[Slot].velocity());
+        return PreviousView[Slot].BetweenTicks(Current,StepDebt/Watch::View::Step);
     }
     float ViewRemainder() const { return StepDebt; }
     int32 AddWatcher(const FUniqueNetIdWrapper* Guest=nullptr);
@@ -69,6 +70,7 @@ public:
     void Command(int32 Slot, Watch::Action Action);
     void StartValley(uint32 Seed,bool bStory);
 #if WITH_DEV_AUTOMATION_TESTS
+    static float PacingDelta();
     bool PrepareHandling(int32 Weapon);
 #endif
     bool RestoreDawn(FString& Message);
