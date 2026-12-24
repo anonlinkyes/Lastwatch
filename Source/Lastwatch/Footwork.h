@@ -12,6 +12,7 @@ namespace Watch::Footwork
     struct State
     {
         float speed() const { return std::sqrt(vx*vx + vy*vy); }
+        Delta velocity() const { return {vx,vy}; }
 
         Delta step(float wishX, float wishY, float requestedSpeed, bool grounded, float dt)
         {

@@ -20,6 +20,9 @@ bool FWatchStockClearance::RunTest(const FString&)
         return Brace::obstruction(Village,Holder,FRotator(0,0,0),FVector(Length,0,0));
     };
     TestTrue(TEXT("A long barrel must tuck in sooner"),Approach(98.)>.9f && Approach(98.)>Approach(70.) && Approach(42.)==0.f);
+    const FVector BufferedEye=FVector(Holder.x-.4f,Holder.y,Holder.eyeZ())*100.;
+    TestTrue(TEXT("Stock follows the displayed eye during a buffered approach"),
+        Brace::obstruction(Village,Holder,FRotator::ZeroRotator,FVector(70,0,0),BufferedEye)<Approach(70.));
     for(int32 Rate:{30,60,144})
     {
         Brace Motion;

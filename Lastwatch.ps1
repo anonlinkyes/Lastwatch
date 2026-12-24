@@ -1,15 +1,20 @@
 # Launch or verify this project using an existing official UE5 installation.
 [CmdletBinding()]
 param(
-    [ValidateSet('Check','Build','Test','NetTest','Controls','Visual','Menu','Motion','Pacing','Survival','Play','Host','Join','Editor')]
+    [ValidateSet('Check','Build','Test','NetTest','NetMotion','Controls','Visual','Menu','Motion','Pacing','Survival','Play','Host','Join','Editor')]
     [string]$Task = 'Check',
     [string]$EngineRoot,
     [string]$Address = '127.0.0.1',
     [ValidateRange(1,65535)][int]$Port = 7777,
-    [ValidateRange(1,64)][int]$Jobs = 3
+    [ValidateRange(1,64)][int]$Jobs = 3,
+    [switch]$Uneven,
+    [ValidateRange(0,20)][int]$LossPct = 0,
+    [ValidateRange(0,100)][int]$LatencyMs = 0
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Uneven -and $Task -ne 'Pacing') { throw 'Use -Uneven with Pacing.' }
+if (($LossPct -or $LatencyMs) -and $Task -ne 'NetMotion') { throw 'Use simulated network conditions with NetMotion.' }
 $project = Join-Path $PSScriptRoot 'Lastwatch.uproject'
 $descriptor = Get-Content -Raw -LiteralPath $project | ConvertFrom-Json
 $wanted = "UE_$($descriptor.EngineAssociation)"
@@ -114,6 +119,7 @@ try {
             $flags += @('-ResX=960','-ResY=540','-WatchMotionStudy','-AllPoses')
             $marker = 'LASTWATCH STUDY finished'
         } elseif ($Task -eq 'Pacing') {
+            if ($Uneven) { $flags += '-WatchUneven' }
             $flags += @('-ResX=1920','-ResY=1080','-NoVSync','-WatchPacing','-WatchSeedStress',
                 '-ExecCmds="t.MaxFPS 0,r.VSync 0,r.ScreenPercentage 100,r.SecondaryScreenPercentage.GameViewport 100,r.DynamicRes.OperationMode 0"')
             $marker = 'LASTWATCH PACING PASS'
@@ -175,7 +181,15 @@ try {
             throw "Unreal Automation did not pass. See $report"
         }
         Write-Output "PASS  $($result.tests.Count) Unreal gameplay checks"
-    } elseif ($Task -eq 'NetTest') {
+    } elseif ($Task -in @('NetTest','NetMotion')) {
+        $marker = 'LASTWATCH NETWORK PASS'
+        if ($Task -eq 'NetMotion') {
+            $marker = 'LASTWATCH NET MOTION PASS'
+            $flags = @($flags | Where-Object { $_ -notlike '-ExecCmds=*' -and $_ -notin @('-nullrhi','-NoShaderCompile') })
+            $flags += @('-WatchNetMotion','-RenderOffScreen','-windowed','-ForceRes','-ResX=960','-ResY=540',
+                '-NoVSync','-NoStartupMovies','-corelimit=8','-ExecCmds="t.MaxFPS 144,r.VSync 0"',
+                "-PktLoss=$LossPct","-PktLag=$LatencyMs")
+        }
         if ($Port -lt 10000 -or $Port -gt 29999) { $Port = 17777 }
         $serverProc = Start-WatchEngineCheck 'Listen' @('-WatchRoomProbe','-WatchRoomHost','-WatchNetProbe','-MULTIHOME=127.0.0.1',"-WatchPort=$Port")
         $children += $serverProc
@@ -183,12 +197,23 @@ try {
         Wait-WatchMarker $serverProc 'Listen' "IpNetDriver listening on port $Port\b" 30
         $peer = Start-WatchEngineCheck 'Peer' @('-WatchRoomProbe',"-WatchPort=$Port",'-WatchNetProbe','-MULTIHOME=127.0.0.1')
         $children += $peer
-        Wait-WatchMarker $peer 'Peer' 'LASTWATCH NETWORK PASS slot=1' 240
-        Wait-WatchMarker $serverProc 'Listen' 'LASTWATCH NETWORK PASS slot=0' 30
+        Wait-WatchMarker $peer 'Peer' "$marker slot=1" 240
+        Wait-WatchMarker $serverProc 'Listen' "$marker slot=0" 30
         foreach ($instance in $children) {
             if (!$instance.WaitForExit(45000) -or $instance.ExitCode -ne 0) { throw 'Network probe did not exit cleanly.' }
         }
-        Write-Output 'PASS  Listen server, client RPCs, shared harvest, Pip bond, Scout charges, vote and replicated combat'
+        if ($Task -eq 'NetMotion') {
+            foreach ($roleName in 'Listen','Peer') {
+                $file = Join-Path $logs "$roleName.log"
+                if (($LossPct -and !(Select-String -LiteralPath $file -Pattern "PktLoss set to $LossPct\b" -Quiet)) -or
+                    ($LatencyMs -and !(Select-String -LiteralPath $file -Pattern "PktLag set to $LatencyMs\b" -Quiet))) {
+                    throw "$roleName did not confirm simulated packet settings."
+                }
+                (Select-String -LiteralPath $file -Pattern $marker).Line
+            }
+        } else {
+            Write-Output 'PASS  Listen server, client RPCs, shared harvest, Pip bond, Scout charges, vote and replicated combat'
+        }
     }
 } finally {
     foreach ($child in $children) {

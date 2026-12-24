@@ -13,12 +13,18 @@ struct FStockClearance
 
     static float obstruction(const Match& state,const Player& holder,const FRotator& look,const FVector& muzzle)
     {
+        return obstruction(state,holder,look,muzzle,FVector(holder.x,holder.y,holder.eyeZ())*100.);
+    }
+
+    static float obstruction(const Match& state,const Player& holder,const FRotator& look,const FVector& muzzle,
+                             const FVector& eyeCm)
+    {
         if(!holder.armed() || holder.melee() || holder.hp<=0) return 0;
         // Test a corridor one hand past the muzzle so that a slow approach
         // already settles into the pocket before contact. Account for a
         // lower muzzle at the hip and the extra length of a long barrel.
         const FVector Probe=look.RotateVector(muzzle+FVector(17,0,0))*.01;
-        const auto Hit=Collision::sweep(state,holder.x,holder.y,holder.eyeZ(),
+        const auto Hit=Collision::sweep(state,float(eyeCm.X*.01),float(eyeCm.Y*.01),float(eyeCm.Z*.01),
             float(Probe.X),float(Probe.Y),float(Probe.Z),.054f);
         if(!Hit.hit()) return 0;
         const float Excess=float(Probe.Size())*(1.f-Hit.fraction);
